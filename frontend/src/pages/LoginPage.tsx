@@ -52,10 +52,15 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => 
     passwordRef.current?.focus();
   }
 
-  // One labelled row per department (manager beside employee), HR first, the other organization last.
+  // One labelled row per department (manager beside employee), HR first, then the
+  // scenario organization as one group, the other organization last.
   const groups: [string, DemoAccount[]][] = [];
   for (const a of DEMO_ACCOUNTS) {
-    const label = a.otherOrganization ? "Other organization" : (a.department ?? "HR");
+    const label = a.otherOrganization
+      ? "Other organization"
+      : a.scenarioOrganization
+        ? "Scenario organization"
+        : (a.department ?? "HR");
     const group = groups.find(([l]) => l === label);
     if (group) group[1].push(a);
     else groups.push([label, [a]]);

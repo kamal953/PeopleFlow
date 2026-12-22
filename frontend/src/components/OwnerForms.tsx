@@ -69,12 +69,16 @@ export function CreateTaskForm({ initiative, onChanged }: Props) {
   );
 }
 
-export function DependencyForm({ initiative, onChanged }: Props) {
+/** Values from a planned link; the page remounts the form (key) to apply them. */
+export type LinkPrefill = { pred: number; succ: number; criteria: string; dueDate: string; nonce: number };
+
+export function DependencyForm({ initiative, onChanged, initial }: Props & { initial?: LinkPrefill | null }) {
   const { run, busy, error } = useAction();
-  const [pred, setPred] = useState<number | "">("");
-  const [succ, setSucc] = useState<number | "">("");
-  const [criteria, setCriteria] = useState("");
-  const [dueDate, setDueDate] = useState("");
+  const [pred, setPred] = useState<number | "">(initial?.pred ?? "");
+  const [succ, setSucc] = useState<number | "">(initial?.succ ?? "");
+  const [criteria, setCriteria] = useState(initial?.criteria ?? "");
+  const [dueDate, setDueDate] = useState(initial?.dueDate ?? "");
+  const fromPlannedLink = !!initial && pred === initial.pred && succ === initial.succ;
 
   const predTask = initiative.tasks.find((t) => t.id === pred);
   const succTask = initiative.tasks.find((t) => t.id === succ);
@@ -107,6 +111,9 @@ export function DependencyForm({ initiative, onChanged }: Props) {
   return (
     <form onSubmit={submit} className={`${ui.card} space-y-3 p-4`}>
       <h3 className="font-medium text-slate-900">New dependency</h3>
+      {fromPlannedLink && (
+        <p className="text-xs text-slate-500">Filled in from a planned link. Change the criteria or due date if needed.</p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Predecessor (finishes first)">
           <select required value={pred} onChange={(e) => setPred(e.target.value === "" ? "" : Number(e.target.value))} className={`${ui.input} w-full`}>

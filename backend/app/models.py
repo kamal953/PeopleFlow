@@ -107,13 +107,17 @@ class Initiative(Base):
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     outcome_note: Mapped[str | None] = mapped_column(Text)
+    # Phase 1: the template version this initiative was created from (null otherwise).
+    template_version_id: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = _created_at()
     __table_args__ = (
         UniqueConstraint("org_id", "id"),
         CheckConstraint("status IN ('active', 'completed')", name="status"),
         _org_fk(["owner_id"], "users"),
         _org_fk(["sponsor_id"], "users"),
+        _org_fk(["template_version_id"], "template_versions"),
         Index(None, "org_id", "status"),
+        Index(None, "org_id", "template_version_id"),
     )
 
 
@@ -167,6 +171,8 @@ class Task(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="not_started")
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Phase 1: the template step this task came from (null for tasks added later).
+    template_task_id: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = _created_at()
     __table_args__ = (
         UniqueConstraint("org_id", "id"),
@@ -176,8 +182,10 @@ class Task(Base):
         _org_fk(["initiative_id"], "initiatives"),
         _org_fk(["department_id"], "departments"),
         _org_fk(["assignee_id"], "users"),
+        _org_fk(["template_task_id"], "template_tasks"),
         Index(None, "org_id", "initiative_id", "status"),
         Index(None, "org_id", "assignee_id"),
+        Index(None, "org_id", "template_task_id"),
     )
 
 
@@ -350,6 +358,102 @@ class SkillEvidence(Base):
         _org_fk(["task_id"], "tasks"),
         _org_fk(["confirmed_by"], "users"),
         Index(None, "org_id", "participation_id"),
+    )
+
+
+# ---------------------------------------------------------------- Phase 1: templates
+# Template rows are immutable: a trigger (migration 0002) rejects UPDATE and
+# DELETE on all four tables. A change is a new version; initiatives keep the
+# version they were created from.
+
+
+class InitiativeTemplate(Base):
+    __tablename__ = "initiative_templates"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = _org_id()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"),
+        UniqueConstraint("org_id", "name"),
+        CheckConstraint("length(btrim(name)) > 0", name="name_not_empty"),
+    )
+
+
+class TemplateVersion(Base):
+    __tablename__ = "template_versions"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = _org_id()
+    template_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"),
+        UniqueConstraint("org_id", "template_id", "version"),
+        CheckConstraint("version >= 1", name="version_positive"),
+        _org_fk(["template_id"], "initiative_templates"),
+    )
+
+
+class TemplateTask(Base):
+    """A template step. department_role is a role name (for example
+    "Integration") that creation maps to one of the organization's departments."""
+
+    __tablename__ = "template_tasks"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = _org_id()
+    version_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    department_role: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    due_offset_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"),
+        UniqueConstraint("org_id", "version_id", "position"),
+        # Target of template_dependencies' same-version foreign keys.
+        UniqueConstraint("org_id", "version_id", "id"),
+        CheckConstraint("position >= 1", name="position_positive"),
+        CheckConstraint("due_offset_days >= 0", name="offset_not_negative"),
+        CheckConstraint("length(btrim(department_role)) > 0", name="role_not_empty"),
+        CheckConstraint("length(btrim(title)) > 0", name="title_not_empty"),
+        _org_fk(["version_id"], "template_versions"),
+    )
+
+
+class TemplateDependency(Base):
+    """A template link with its handoff criteria. Both steps belong to the same
+    version (composite foreign keys on (org_id, version_id, step id))."""
+
+    __tablename__ = "template_dependencies"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = _org_id()
+    version_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    predecessor_template_task_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    successor_template_task_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    criteria: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"),
+        UniqueConstraint(
+            "org_id", "predecessor_template_task_id", "successor_template_task_id",
+            name="uq_template_dependencies_pair",
+        ),
+        CheckConstraint("predecessor_template_task_id <> successor_template_task_id", name="not_self"),
+        CheckConstraint("length(btrim(criteria)) > 0", name="criteria_not_empty"),
+        _org_fk(["version_id"], "template_versions"),
+        ForeignKeyConstraint(
+            ["org_id", "version_id", "predecessor_template_task_id"],
+            ["template_tasks.org_id", "template_tasks.version_id", "template_tasks.id"],
+            name="fk_template_dependencies_predecessor",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "version_id", "successor_template_task_id"],
+            ["template_tasks.org_id", "template_tasks.version_id", "template_tasks.id"],
+            name="fk_template_dependencies_successor",
+        ),
+        Index(None, "org_id", "version_id"),
     )
 
 

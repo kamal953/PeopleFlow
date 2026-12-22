@@ -1,9 +1,9 @@
 // Demo helpers for the sample-data site.
 //
-// DEMO_ACCOUNTS mirrors the seed data (backend/app/seed.py) so the login page can
-// list every demo person; keep the two in step. The demo password is never
-// compiled into the frontend or shown on the page: the presenter shares it
-// out of band.
+// DEMO_ACCOUNTS mirrors the seed data (backend/app/seed.py and
+// backend/app/seed_scenarios.py) so the login page can list every demo person;
+// keep them in step. The demo password is never compiled into the frontend or
+// shown on the page: the presenter shares it out of band.
 
 export type DemoAccount = {
   name: string;
@@ -12,7 +12,17 @@ export type DemoAccount = {
   email: string;
   note: string;
   otherOrganization?: boolean;
+  /** Organization C: templates and five sample initiatives with planted problems. */
+  scenarioOrganization?: boolean;
 };
+
+const scenario = (
+  name: string,
+  department: string | null,
+  designation: DemoAccount["designation"],
+  email: string,
+  note: string,
+): DemoAccount => ({ name, department, designation, email, note, scenarioOrganization: true });
 
 // Ordered like the handoff chain: HR, then Sales → Pre-sales → Product → Onboarding.
 export const DEMO_ACCOUNTS: DemoAccount[] = [
@@ -34,6 +44,29 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     note: "Owns the demo initiative; Leo's manager" },
   { name: "Leo Martin", department: "Onboarding", designation: "Employee", email: "onboarding.employee@org-a.example",
     note: "Receives Tom's handoff, then runs the kickoff" },
+  // Organization C, the scenario organization (Phase 1).
+  scenario("Riley Shah", null, "HR", "hr@org-c.example",
+    "Creates initiatives from templates; five sample initiatives with planted problems"),
+  scenario("Nadia Rahman", "Account Management", "Manager", "accountmgmt.manager@org-c.example",
+    "Owns the courier rollout; Arjun's manager"),
+  scenario("Arjun Mehta", "Account Management", "Employee", "accountmgmt.employee@org-c.example",
+    "Handed over the signed scope in both warehouse go-lives"),
+  scenario("Kofi Mensah", "Implementation", "Manager", "implementation.manager@org-c.example",
+    "Owns both warehouse go-lives; Ishita's manager"),
+  scenario("Ishita Rao", "Implementation", "Employee", "implementation.employee@org-c.example",
+    "Gives Client Alpha's handoff to Integration, returned twice"),
+  scenario("Lena Fischer", "Integration", "Manager", "integration.manager@org-c.example",
+    "Owns the marketplace rollout; two initiatives wait on Integration"),
+  scenario("Vikram Nair", "Integration", "Employee", "integration.employee@org-c.example",
+    "Works in all five sample initiatives, 6 hours a week in each"),
+  scenario("Tomas Silva", "Warehouse Operations", "Manager", "warehouseops.manager@org-c.example",
+    "Owns the dispatch SLA initiative, which is on track"),
+  scenario("Meera Joshi", "Warehouse Operations", "Employee", "warehouseops.employee@org-c.example",
+    "The courier pilot task is blocked, waiting on Integration"),
+  scenario("Hana Sato", "Training", "Manager", "training.manager@org-c.example",
+    "Rohan's manager"),
+  scenario("Rohan Das", "Training", "Employee", "training.employee@org-c.example",
+    "Client Beta's training task is blocked, waiting on Integration"),
   { name: "Jordan Blake", department: null, designation: "HR", email: "hr@org-b.example",
     note: "Another organization: sees none of Organization A's data", otherOrganization: true },
 ];

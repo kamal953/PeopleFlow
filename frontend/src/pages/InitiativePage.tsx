@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, type InitiativeDetail, type User } from "../api/client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type InitiativeDetail, type PlannedLink, type User } from "../api/client";
 import BlockerCard from "../components/BlockerCard";
 import HandoffCard from "../components/HandoffCard";
 import HealthBadge from "../components/HealthBadge";
-import { CreateTaskForm, DependencyForm } from "../components/OwnerForms";
+import { CreateTaskForm, DependencyForm, type LinkPrefill } from "../components/OwnerForms";
 import { CompleteInitiativeForm, ParticipantsSection } from "../components/Participations";
+import PlannedLinks from "../components/PlannedLinks";
 import StatusBadge from "../components/StatusBadge";
 import TaskRow from "../components/TaskRow";
 import { Chip, Empty, LoadError, Loading, PageHeader, Section, ui } from "../components/ui";
@@ -15,6 +16,19 @@ export default function InitiativePage({ initiativeId, me, onOpenReport }: Props
   const [initiative, setInitiative] = useState<InitiativeDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [linkPrefill, setLinkPrefill] = useState<LinkPrefill | null>(null);
+  const linkFormRef = useRef<HTMLDivElement>(null);
+
+  function createPlannedLink(link: PlannedLink) {
+    setLinkPrefill({
+      pred: link.predecessor_task_id,
+      succ: link.successor_task_id,
+      criteria: link.criteria,
+      dueDate: link.due_date,
+      nonce: Date.now(),
+    });
+    linkFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -80,6 +94,14 @@ export default function InitiativePage({ initiativeId, me, onOpenReport }: Props
               {initiative.departments.map((d) => <Chip key={d.id}>{d.name}</Chip>)}
             </div>
           </div>
+          {initiative.template && (
+            <div>
+              <p className={ui.label}>Template</p>
+              <p className="text-sm text-slate-800">
+                From template: {initiative.template.name}, version {initiative.template.version}
+              </p>
+            </div>
+          )}
           {initiative.status === "completed" && (
             <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-slate-800">
               <p className="font-medium text-green-900">
@@ -119,10 +141,16 @@ export default function InitiativePage({ initiativeId, me, onOpenReport }: Props
         {isOwner && active && (
           <div className="grid gap-4 lg:grid-cols-2">
             <CreateTaskForm initiative={initiative} onChanged={load} />
-            <DependencyForm initiative={initiative} onChanged={load} />
+            <div ref={linkFormRef}>
+              <DependencyForm key={linkPrefill?.nonce ?? 0} initiative={initiative} onChanged={load} initial={linkPrefill} />
+            </div>
           </div>
         )}
       </Section>
+
+      {initiative.template && (
+        <PlannedLinks initiative={initiative} canCreate={isOwner && active} onCreate={createPlannedLink} />
+      )}
 
       <Section title="Dependencies" count={initiative.dependencies.length}>
         {initiative.dependencies.length === 0 ? (

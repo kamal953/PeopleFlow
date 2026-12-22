@@ -151,6 +151,8 @@ export type DirectoryUser = {
   manager_id: number | null;
 };
 export type Directory = { departments: DepartmentRef[]; users: DirectoryUser[]; skills: SkillRef[] };
+/** Without a template: department_ids. With one: template_version_id and
+ *  department_map (template role -> department id), optionally start_date. */
 export type NewInitiative = {
   title: string;
   objective: string;
@@ -158,7 +160,40 @@ export type NewInitiative = {
   owner_id: number;
   sponsor_id?: number;
   due_date: string;
-  department_ids: number[];
+  department_ids?: number[];
+  template_version_id?: number;
+  department_map?: Record<string, number>;
+  start_date?: string;
+};
+export type TemplateStep = {
+  id: number;
+  position: number;
+  department_role: string;
+  title: string;
+  due_offset_days: number;
+};
+export type TemplateLink = {
+  id: number;
+  predecessor_template_task_id: number;
+  successor_template_task_id: number;
+  criteria: string;
+};
+export type TemplateVersion = {
+  id: number;
+  version: number;
+  roles: string[];
+  steps: TemplateStep[];
+  links: TemplateLink[];
+};
+export type Template = { id: number; name: string; description: string; versions: TemplateVersion[] };
+export type PlannedLinkStatus = "created" | "not_possible" | "needs_assignees" | "ready";
+export type PlannedLink = {
+  predecessor_task_id: number;
+  successor_task_id: number;
+  criteria: string;
+  due_date: string;
+  status: PlannedLinkStatus;
+  reason: "initiative_completed" | "predecessor_completed" | "successor_started" | "would_cycle" | null;
 };
 export type NewParticipation = { user_id: number; role_title: string; hours_per_week: number };
 export type HandoffAction = "submit" | "accept" | "return";
@@ -203,6 +238,9 @@ export type InitiativeDetail = InitiativeSummary & {
   handoffs: Handoff[];
   blockers: Blocker[];
   health: Health;
+  /** Null, and no planned links, for initiatives created without a template. */
+  template: { name: string; version: number } | null;
+  planned_links: PlannedLink[];
 };
 export type NewTask = {
   title: string;
@@ -364,6 +402,7 @@ export const api = {
   resolveBlocker: (blockerId: number, note: string, key: string) =>
     mutate<Blocker>("PATCH", `/blockers/${blockerId}`, { action: "resolve", resolution_note: note }, key),
   getDirectory: () => request<Directory>("GET", "/directory"),
+  listTemplates: () => request<Template[]>("GET", "/templates"),
   createInitiative: (body: NewInitiative, key: string) =>
     mutate<InitiativeDetail>("POST", "/initiatives", body, key),
   completeInitiative: (initiativeId: number, outcomeNote: string, key: string) =>

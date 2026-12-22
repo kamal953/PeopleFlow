@@ -3,6 +3,10 @@ complete (owner).
 
 - Create: HR only. Owner and sponsor must be users of the caller's
   organization and every department must exist there (422 otherwise).
+  Phase 1: with template_version_id, the departments and the first tasks come
+  from the template (rules in services/templates.py); department_map and
+  start_date without a template, or neither a template nor department_ids,
+  give 422.
 - Complete: the owner, with a non-empty outcome_note (422). Conditional UPDATE
   active -> completed; no row means 409. Open tasks, handoffs and blockers do
   not prevent completion; afterwards writes on the initiative give 409, except
@@ -30,7 +34,16 @@ from app.models import (
 )
 from app.schemas.common import DepartmentRef, PersonRef
 from app.schemas.initiatives import InitiativeCreate, InitiativeDetail, InitiativeSummary
-from app.services import blockers, common, dependencies, handoffs, health, participations, tasks
+from app.services import (
+    blockers,
+    common,
+    dependencies,
+    handoffs,
+    health,
+    participations,
+    tasks,
+    templates,
+)
 from app.services.errors import Conflict, Forbidden, Unprocessable
 
 
@@ -54,14 +67,24 @@ def create_initiative(
             raise Unprocessable("The owner is not a user in this organization")
         if payload.sponsor_id is not None and not common.user_exists(session, org_id, payload.sponsor_id):
             raise Unprocessable("The sponsor is not a user in this organization")
-        department_ids = sorted(set(payload.department_ids))
-        found = session.execute(
-            select(func.count())
-            .select_from(Department)
-            .where(Department.org_id == org_id, Department.id.in_(department_ids))
-        ).scalar_one()
-        if found != len(department_ids):
-            raise Unprocessable("Every department must exist in this organization")
+
+        plan = None
+        if payload.template_version_id is None:
+            if payload.department_map is not None or payload.start_date is not None:
+                raise Unprocessable("department_map and start_date are only allowed with template_version_id")
+            if payload.department_ids is None:
+                raise Unprocessable("department_ids is required unless the initiative is created from a template")
+            department_ids = sorted(set(payload.department_ids))
+            found = session.execute(
+                select(func.count())
+                .select_from(Department)
+                .where(Department.org_id == org_id, Department.id.in_(department_ids))
+            ).scalar_one()
+            if found != len(department_ids):
+                raise Unprocessable("Every department must exist in this organization")
+        else:
+            plan = templates.plan_from_template(session, org_id, payload, date.today())
+            department_ids = plan.department_ids
 
         initiative_id = session.execute(
             insert(Initiative)
@@ -71,6 +94,7 @@ def create_initiative(
                 sponsor_id=payload.sponsor_id,
                 status="active",
                 due_date=payload.due_date,
+                template_version_id=plan.version_id if plan else None,
                 **text,
             )
             .returning(Initiative.id)
@@ -82,6 +106,8 @@ def create_initiative(
                 for d in department_ids
             ],
         )
+        if plan is not None:
+            templates.create_tasks(session, org_id, initiative_id, plan)
         return 201, get_initiative_detail(session, user, initiative_id).model_dump(mode="json")
 
     return idempotency.execute(session, user, idem, work)
@@ -196,6 +222,7 @@ def get_initiative_detail(
         ),
     )
     blocker_list = blockers.get_blockers(session, org_id, Task.initiative_id == initiative.id)
+    dependency_links = dependencies.get_dependency_links(session, org_id, initiative.id)
 
     return InitiativeDetail(
         id=initiative.id,
@@ -211,8 +238,10 @@ def get_initiative_detail(
         departments=departments,
         participants=participants,
         tasks=task_list,
-        dependencies=dependencies.get_dependency_links(session, org_id, initiative.id),
+        dependencies=dependency_links,
         handoffs=handoff_list,
         blockers=blocker_list,
         health=health.compute_health(task_list, handoff_list, blocker_list, today or date.today()),
+        template=templates.template_ref(session, org_id, initiative.template_version_id),
+        planned_links=templates.planned_links(session, org_id, initiative, task_list, dependency_links),
     )

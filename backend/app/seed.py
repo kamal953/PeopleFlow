@@ -11,6 +11,10 @@ Organization B: one HR user and one initiative, to prove isolation.
 
 All due dates are relative to the seed date. All passwords come from
 SEED_PASSWORD.
+
+`python -m app.seed` also always adds Organization C, the scenario organization
+with templates and planted problems (app/seed_scenarios.py; Phase 1, D9).
+`seed()` itself covers Organizations A and B only, so V1 tests keep their data.
 """
 
 import os
@@ -289,17 +293,12 @@ def seed(session: Session) -> dict[str, int]:
 
 
 def main() -> None:
-    import sys
-
     from app.db import SessionLocal
+    from app.seed_scenarios import ORG_C_DEPARTMENTS, ORG_C_DOMAIN, seed_scenarios
 
-    with_scenarios = "--scenarios" in sys.argv[1:]
     with SessionLocal() as session:
         ids = seed(session)
-        if with_scenarios:
-            from app.seed_scenarios import seed_scenarios
-
-            ids.update(seed_scenarios(session))
+        ids.update(seed_scenarios(session))
         session.commit()
 
     print("Seeded Sample data. Every user's password is the value of SEED_PASSWORD.")
@@ -310,10 +309,10 @@ def main() -> None:
         print(f"  {slug}.manager@{ORG_A_DOMAIN}   {slug}.employee@{ORG_A_DOMAIN}")
     print(f"Organization B (id {ids['org_b']}):")
     print(f"  hr@{ORG_B_DOMAIN}")
-    if with_scenarios:
-        print(f"Organization C, scenarios (id {ids['org_c']}): hr@org-c.example and "
-              "<department>.manager / .employee@org-c.example "
-              "(accountmgmt, implementation, integration, warehouseops, training)")
+    print(f"Organization C, scenario organization (id {ids['org_c']}):")
+    print(f"  hr@{ORG_C_DOMAIN}")
+    for _, slug, *_ in ORG_C_DEPARTMENTS:
+        print(f"  {slug}.manager@{ORG_C_DOMAIN}   {slug}.employee@{ORG_C_DOMAIN}")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -9,9 +9,15 @@ from app.schemas.dependencies import DependencyLink
 from app.schemas.handoffs import HandoffOut
 from app.schemas.participations import ParticipationOut
 from app.schemas.tasks import TaskOut
+from app.schemas.templates import InitiativeTemplateRef, PlannedLink
 
 
 class InitiativeCreate(BaseModel):
+    """Without template_version_id the V1 rules apply and department_ids is
+    required. With it (Phase 1), department_map (template role -> department id)
+    is required, department_ids is left out and start_date defaults to today.
+    services/initiatives.py and services/templates.py enforce these (422)."""
+
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=300)
     objective: str = Field(min_length=1, max_length=5000)
@@ -19,7 +25,10 @@ class InitiativeCreate(BaseModel):
     owner_id: BodyId
     sponsor_id: BodyId | None = None
     due_date: date
-    department_ids: list[BodyId] = Field(min_length=1, max_length=50)
+    department_ids: Annotated[list[BodyId], Field(min_length=1, max_length=50)] | None = None
+    template_version_id: BodyId | None = None
+    department_map: Annotated[dict[str, BodyId], Field(max_length=50)] | None = None
+    start_date: date | None = None
 
 
 class InitiativePatch(BaseModel):
@@ -60,3 +69,6 @@ class InitiativeDetail(BaseModel):
     handoffs: list[HandoffOut]
     blockers: list[BlockerOut]
     health: HealthOut
+    # Phase 1: null and empty for initiatives created without a template.
+    template: InitiativeTemplateRef | None
+    planned_links: list[PlannedLink]

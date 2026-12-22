@@ -28,6 +28,7 @@ from app.auth import create_token  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 from app.seed import seed  # noqa: E402
+from app.seed_scenarios import seed_scenarios  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -85,6 +86,30 @@ def call(client, auth_headers):
         return client.request(
             method, f"/api/v1{path}", json=json, headers=auth_headers(user_key, key=key)
         )
+
+    return make
+
+
+@pytest.fixture
+def sc(ids) -> dict[str, int]:
+    """Organization C (the scenario organization: templates and planted
+    problems), added after the normal per-test seed. Returns its named ids."""
+    with SessionLocal() as session:
+        result = seed_scenarios(session)
+        session.commit()
+    return result
+
+
+@pytest.fixture
+def call_c(client, sc):
+    """call_c(user_key, method, path, json=None, key='random') for Organization C
+    users (keys from `sc`). GET requests are sent without an Idempotency-Key."""
+
+    def make(user_key, method, path, json=None, key="random"):
+        headers = {"Authorization": f"Bearer {create_token(sc[user_key], sc['org_c'])}"}
+        if method.upper() != "GET" and key is not None:
+            headers["Idempotency-Key"] = uuid.uuid4().hex if key == "random" else key
+        return client.request(method, f"/api/v1{path}", json=json, headers=headers)
 
     return make
 
