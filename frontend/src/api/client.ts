@@ -195,6 +195,96 @@ export type PlannedLink = {
   status: PlannedLinkStatus;
   reason: "initiative_completed" | "predecessor_completed" | "successor_started" | "would_cycle" | null;
 };
+
+// GET /portfolio (Phase 1): findings across active initiatives, computed on request.
+// HR and managers get different shapes; `view` tells them apart. A manager's
+// response has no field for the other department's task titles or for free text.
+export type InitiativeRef = { id: number; title: string };
+export type CommittedHours = {
+  person: PersonRef;
+  department: DepartmentRef | null;
+  hours_per_week: number;
+  initiatives: { initiative: InitiativeRef; hours_per_week: number }[];
+};
+export type DepartmentWaiting = {
+  department: DepartmentRef;
+  open_blockers: number;
+  initiatives: number;
+  shared: boolean;
+  blockers: {
+    initiative: InitiativeRef;
+    task: TaskBrief;
+    task_department: DepartmentRef;
+    task_status: string;
+    days_open: number;
+  }[];
+};
+export type ReturnPairCounts = {
+  giver_department: DepartmentRef;
+  receiver_department: DepartmentRef;
+  return_events: number;
+  handoffs_returned: number;
+  handoffs_unaccepted: number;
+};
+export type PortfolioOverdueHandoff = {
+  initiative: InitiativeRef;
+  giver_department: DepartmentRef;
+  giver_task: TaskBrief;
+  receiver_department: DepartmentRef;
+  receiver_task: TaskBrief;
+  days_overdue: number;
+  successor_overdue: boolean;
+};
+export type TemplateStepRef = { position: number; title: string; department_role: string };
+export type TemplateStepsFinding = {
+  template: string;
+  version: number;
+  initiatives: InitiativeRef[];
+  links: {
+    from_step: TemplateStepRef;
+    to_step: TemplateStepRef;
+    initiatives_created: number;
+    handoffs_returned: number;
+    return_events: number;
+    overdue_now: number;
+  }[];
+  steps: { step: TemplateStepRef; tasks_overdue_now: number; tasks_completed_late: number }[];
+};
+export type HrPortfolio = {
+  label: "Sample data";
+  view: "hr";
+  waiting_on_departments: DepartmentWaiting[];
+  repeated_returns: (ReturnPairCounts & { initiatives: InitiativeRef[] })[];
+  overdue_handoffs: PortfolioOverdueHandoff[];
+  template_steps: TemplateStepsFinding[];
+  committed_hours: CommittedHours[];
+};
+export type ManagerPortfolio = {
+  label: "Sample data";
+  view: "manager";
+  department: DepartmentRef | null;
+  waiting_on_you_summary: { open_blockers: number; initiatives: number; shared: boolean };
+  waiting_on_you: { initiative: InitiativeRef; task_department: DepartmentRef; task_status: string; days_open: number }[];
+  your_tasks_waiting: {
+    initiative: InitiativeRef;
+    task: TaskBrief;
+    task_status: string;
+    resolver_department: DepartmentRef;
+    days_open: number;
+  }[];
+  return_pairs: ReturnPairCounts[];
+  overdue_handoffs: {
+    initiative: InitiativeRef;
+    side: "giver" | "receiver";
+    your_task: TaskBrief;
+    other_department: DepartmentRef;
+    days_overdue: number;
+    successor_overdue: boolean;
+  }[];
+  committed_hours: CommittedHours[];
+};
+export type Portfolio = HrPortfolio | ManagerPortfolio;
+
 export type NewParticipation = { user_id: number; role_title: string; hours_per_week: number };
 export type HandoffAction = "submit" | "accept" | "return";
 export type TaskAction = "start" | "complete";
@@ -438,4 +528,5 @@ export const api = {
   ) => mutate<DevelopmentRecord>("POST", `/participations/${participationId}/review`, body, key),
   getDashboard: () => request<HrDashboard>("GET", "/dashboard/hr"),
   getReport: (initiativeId: number) => request<InitiativeReport>("GET", `/initiatives/${initiativeId}/report`),
+  getPortfolio: () => request<Portfolio>("GET", "/portfolio"),
 };

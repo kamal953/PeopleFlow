@@ -33,12 +33,15 @@ variables, which take precedence): `DATABASE_URL`, `TEST_DATABASE_URL`,
 
 Demo logins (password = `SEED_PASSWORD`):
 - `onboarding.manager@org-a.example` owns the initiative: creates and assigns tasks, links dependencies, resolves blockers.
-- `product.employee@org-a.example` gives the Product â†’ Onboarding handoff; `onboarding.employee@org-a.example` receives it
+- `product.employee@org-a.example` gives the Product → Onboarding handoff; `onboarding.employee@org-a.example` receives it
   (the Onboarding task cannot start until that handoff is accepted).
 - `presales.manager@org-a.example` resolves blockers assigned to Pre-sales.
 - `hr@org-a.example` is HR: creates initiatives and nominates people (e.g. nominate `product.manager@org-a.example`,
   who then accepts or declines on their work page). The owner marks participations completed and completes the initiative.
 - `hr@org-b.example` belongs to the other organization.
+- `hr@org-c.example` is HR in Organization C, the scenario organization that `python -m app.seed` always adds: five
+  initiatives built from templates, with planted problems. Its HR and managers have a Portfolio page
+  (e.g. `integration.manager@org-c.example`). See `DEMO_GUIDE.md`, section 3.8.
 
 ## Deploying to EC2 (Ubuntu 24.04 or newer)
 

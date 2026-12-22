@@ -16,6 +16,7 @@ from app.routers import (
     initiatives,
     me,
     participations,
+    portfolio,
     tasks,
     templates,
 )
@@ -56,3 +57,4 @@ app.include_router(participations.router, prefix=API_PREFIX)
 app.include_router(directory.router, prefix=API_PREFIX)
 app.include_router(dashboard.router, prefix=API_PREFIX)
 app.include_router(templates.router, prefix=API_PREFIX)
+app.include_router(portfolio.router, prefix=API_PREFIX)

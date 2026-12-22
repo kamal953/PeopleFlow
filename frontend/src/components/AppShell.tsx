@@ -4,7 +4,7 @@ import SampleDataBadge from "./SampleDataBadge";
 import Toaster from "./Toaster";
 import { ui } from "./ui";
 
-export type NavTarget = "work" | "dashboard";
+export type NavTarget = "work" | "dashboard" | "portfolio";
 
 const ROLE_LABEL: Record<User["role"], string> = { hr: "HR", manager: "Manager", employee: "Employee" };
 
@@ -45,6 +45,7 @@ export default function AppShell({ me, active, showSampleBadge, onNavigate, onSi
           <nav aria-label="Main" className="flex items-center gap-1">
             {link("work", "My work")}
             {me.role === "hr" && link("dashboard", "HR dashboard")}
+            {(me.role === "hr" || me.role === "manager") && link("portfolio", "Portfolio")}
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-3">
             {showSampleBadge && <SampleDataBadge />}

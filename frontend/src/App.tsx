@@ -4,6 +4,7 @@ import AppShell, { type NavTarget } from "./components/AppShell";
 import DashboardPage from "./pages/DashboardPage";
 import InitiativePage from "./pages/InitiativePage";
 import LoginPage from "./pages/LoginPage";
+import PortfolioPage from "./pages/PortfolioPage";
 import ReportPage from "./pages/ReportPage";
 import WorkPage from "./pages/WorkPage";
 
@@ -12,6 +13,7 @@ import WorkPage from "./pages/WorkPage";
 type View =
   | { page: "work" }
   | { page: "dashboard" }
+  | { page: "portfolio" }
   | { page: "initiative"; id: number }
   | { page: "report"; id: number };
 
@@ -44,13 +46,14 @@ export default function App() {
   const push = (next: View) => setStack((s) => [...s, next]);
   const navigate = (target: NavTarget) => setStack([{ page: target }]);
   const back = stack.length > 1 ? () => setStack((s) => s.slice(0, -1)) : undefined;
-  const active: NavTarget | null = view.page === "work" || view.page === "dashboard" ? view.page : null;
+  const active: NavTarget | null =
+    view.page === "work" || view.page === "dashboard" || view.page === "portfolio" ? view.page : null;
 
   return (
     <AppShell
       me={me}
       active={active}
-      showSampleBadge={view.page !== "dashboard" && view.page !== "report"}
+      showSampleBadge={view.page !== "dashboard" && view.page !== "report" && view.page !== "portfolio"}
       onNavigate={navigate}
       onSignOut={() => {
         token.clear();
@@ -66,6 +69,9 @@ export default function App() {
           onOpenInitiative={(id) => push({ page: "initiative", id })}
           onOpenReport={(id) => push({ page: "report", id })}
         />
+      )}
+      {view.page === "portfolio" && (
+        <PortfolioPage key="portfolio" onOpenInitiative={(id) => push({ page: "initiative", id })} />
       )}
       {view.page === "initiative" && (
         <InitiativePage

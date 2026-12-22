@@ -33,8 +33,8 @@ There are three account types. Being an initiative's **owner** is not an account
 
 | Account type | Can do |
 |---|---|
-| **HR** | Create initiatives, nominate anyone, reopen declined nominations, see the HR dashboard, read every initiative, report and the reflection and review text |
-| **Manager** | Nominate their own direct reports, review a direct report's contribution, resolve blockers assigned to their department, and be an initiative owner |
+| **HR** | Create initiatives, nominate anyone, reopen declined nominations, see the HR dashboard and the whole Portfolio, read every initiative, report and the reflection and review text |
+| **Manager** | Nominate their own direct reports, review a direct report's contribution, resolve blockers assigned to their department, see the Portfolio items that involve their department, and be an initiative owner |
 | **Employee** | Accept or decline nominations, do tasks, give and receive handoffs, write a reflection |
 | **Initiative owner** (any account) | Manage that initiative: tasks, assignments, dependencies, completing participations and completing the initiative |
 
@@ -52,13 +52,15 @@ Demo people (all in "Organization A"):
 
 The starting story: the initiative "Improve customer onboarding coordination" runs four tasks in a chain. Sales and Pre-sales are finished and their handoffs accepted. Product (Tom) is in progress. Onboarding (Leo) has not started and is waiting for Tom's handoff, which is still a draft.
 
+A third sample organization, **Organization C** (the scenario organization), shows templates and the Portfolio: see section 3.8.
+
 ---
 
 ## 3. Screen by screen
 
 ### 3.1 Sign in
 - Every screen carries the **Sample data** label.
-- Beside the form, **Demo accounts** lists every person, one row per department, as **Name (Department)** with their designation, email and part in the story. Pick a person and press Enter to sign in as them.
+- Beside the form, **Demo accounts** lists every person, one row per department, as **Name (Department)** with their designation, email and part in the story. Pick a person and press Enter to sign in as them. Organization C's people are in a separate **Scenario organization** group.
 - Inside the app, every person picker (nominate, owner, sponsor, assignee) uses the same label, for example **Elena Rossi (Product) · Manager · product.manager@org-a.example**, grouped by department. After you pick someone to nominate, a line under the picker tells you which account to sign in as so they can answer.
 - Say: "Each person sees only what their role allows."
 
@@ -68,7 +70,7 @@ The starting story: the initiative "Improve customer onboarding coordination" ru
 - Say: "The first thing you see is what needs *you*."
 
 ### 3.3 Creating an initiative (HR only)
-- My work, then **New initiative**: title, objective, success measure, owner, optional sponsor, due date and the departments involved.
+- My work, then **New initiative**: title, objective, success measure, owner, optional sponsor, due date and the departments involved. In Organization C the form can also start from a template (section 3.8).
 - Say: "An initiative is a goal with an owner and a measure of success, not just a list of tasks."
 
 ### 3.4 The initiative page
@@ -90,6 +92,31 @@ Eight tiles, an initiatives table with health, and four lists of what needs atte
 
 ### 3.7 Initiative report
 Open it from the initiative page or from the dashboard. It has operational outcomes (tasks, handoffs, blockers) and employee-development outcomes (participants, reviews, skills). It can be read by HR, the owner and participants.
+
+### 3.8 Organization C: templates, planned links and the Portfolio
+Sign in as `hr@org-c.example` (Riley Shah). Organization C has five departments (Account Management, Implementation, Integration, Warehouse Operations, Training), each with a manager and an employee, and five initiatives built from three templates. Each initiative carries a planted problem whose cause is known, and one has no real delay.
+
+**Templates (HR).** My work, then **New initiative**, then pick a template, for example "Marketplace or courier integration rollout, version 1". Pick a department for each template role: a department whose name matches the role exactly is filled in, but HR confirms every one. Set a start date; the form shows the earliest allowed due date. Creating the initiative makes one unassigned task per template step, due a set number of days after the start date. Templates cannot be edited: a change would be a new version, and existing initiatives keep the version they came from.
+
+**Planned links (initiative page).** An initiative made from a template lists its planned links, each with a status: **Created**, **Ready**, **Needs assignees**, or **Not possible** with the reason in words. On a ready link, the owner presses **Create link**: the usual link form opens with the template's acceptance criteria and due date filled in, and the owner can change them. Every rule is still checked when the link is created.
+
+**Portfolio (HR and managers).** Findings across the active initiatives, calculated from the records when the page loads:
+
+| Section | What it shows |
+|---|---|
+| Waiting on a department | Open blockers grouped by the department asked to resolve them; **Shared** when they come from two or more initiatives |
+| Repeated returns between departments | Department pairs (giving → receiving) with two or more return events |
+| Overdue handoffs | Unaccepted handoffs past their due date, and whether the receiving task is also overdue |
+| Template steps (HR only) | For each template version used by two or more active initiatives: per link and per step, how often it was returned, is overdue or finished late |
+| Committed hours | Each person's hours a week on accepted participations in active initiatives, sorted by name |
+
+What to show:
+- **As Riley (HR):** Integration is the resolver for two open blockers from two initiatives (the courier rollout and the Client Beta go-live), so the group is marked Shared. Implementation → Integration has two return events (Client Alpha). The marketplace rollout's handoff is overdue, and so is the task waiting for it. Vikram Nair (Integration) has 30 hours a week across five initiatives, 6 in each.
+- **As Lena Fischer** (`integration.manager@org-c.example`): only items that involve Integration. For blockers that Integration resolves on other departments' tasks, she sees the initiative, the department, the task's status and the days open, but not the task's title.
+- **As Hana Sato** (`training.manager@org-c.example`): only Training's items. Client Beta's training task appears with its title, because it is Training's own task. The Implementation → Integration returns do not appear at all.
+- **As an employee:** there is no Portfolio link, and the server refuses the request.
+
+Say: "These are facts from the records, not verdicts. Being in several initiatives is not evidence that a person or a team is overloaded, and nothing is ranked."
 
 ---
 
@@ -161,6 +188,8 @@ A missing review shows as **Not reviewed**. There are no scores, ratings or rank
 
 **10 minutes (handoff plus development).** The 5-minute path, then: Grace marks Sam's participation completed, Sam writes a reflection with a skill, Maya reviews and confirms the skill, HR opens the dashboard and report, Grace opens the same report and sees the text hidden.
 
+**5 minutes (the Portfolio, Organization C).** Section 3.8: Riley's Portfolio, then Lena's and Hana's, to show that a manager sees only the items that involve their department.
+
 **20 minutes (everything).** Add: HR creates an initiative; HR nominates Elena, she declines with a reason, HR reopens, she accepts; Grace creates a task and assigns it to Elena; Tom reports a blocker, Daniel resolves it; Grace creates two assigned tasks, links them one way and shows the reverse link being refused; Grace completes the initiative and shows it becoming read-only.
 
 ---
@@ -170,13 +199,15 @@ A missing review shows as **Not reviewed**. There are no scores, ratings or rank
 - **Is this real data?** No. It is sample data and is labelled so.
 - **Can one company see another's data?** No. Everything is filtered by the signed-in person's organization on the server.
 - **Does it rate or rank people?** No, by design.
+- **Does it say who is overloaded?** No. Committed hours are the hours a week recorded on accepted participations, with no thresholds, colours or labels. Being in several initiatives is not evidence of overload.
 - **Does it send emails or notifications?** No. People see what needs them on My work.
 - **What if two people click at once?** Only one succeeds; the other is told the state changed (for example, two people accepting the same handoff).
 - **Is it ready for real use?** It works end to end, but it needs HTTPS (which needs a domain name) before real data.
 
 ## 9. What is not included
 
-- Notifications, AI features and HR "interventions" (the optional last slice) are not built.
+- Notifications, AI features and interventions are not built. They are later V2 phases, proposed but not approved.
+- Templates cannot be created or edited from the screen; they come from the sample data.
 - Managers are allowed to nominate and reopen their own direct reports, but only through the API; the screen offers nominating to HR and initiative owners.
 - New skills cannot be added from the screen; the skills list is fixed.
 - The site is plain HTTP.
