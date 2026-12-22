@@ -54,10 +54,8 @@ is safe to re-run; no git, Node.js or GitHub is needed on the server.
    $env:VITE_API_URL = '/'
    npm run build
    ```
-   Optional, sample-data demos only: set `$env:VITE_DEMO_PASSWORD` to the server's `SEED_PASSWORD`
-   before building to show the password on the login page. It is compiled into the JavaScript, so
-   anyone who opens the site can read it. Leave it unset for anything that is not sample data, and
-   rebuild whenever the server's password changes.
+   The demo password is never compiled into the frontend or shown on the login page. Share the
+   server's `SEED_PASSWORD` with presenters directly.
 3. Package the project without secrets and copy it over (Windows 10+ ships `tar`, `ssh` and `scp`):
    ```powershell
    tar -czf peopleflow.tgz --exclude=./.env --exclude=./backend/.venv --exclude=./frontend/node_modules --exclude=__pycache__ --exclude=.pytest_cache --exclude=./.vscode .

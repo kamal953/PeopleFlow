@@ -1,16 +1,12 @@
 import type { DepartmentRef, DirectoryUser, Participant, User } from "../api/client";
-import { demoEmail } from "../demo";
 
-// One way to show a person in every picker: "Name (Department) · Designation",
-// plus their sign-in email on the demo site.
+// One way to show a person in every picker: "Name (Department) · Designation".
 
 export const DESIGNATION: Record<User["role"], string> = { hr: "HR", manager: "Manager", employee: "Employee" };
 
 export function personLabel(name: string, department?: string | null, designation?: string): string {
   const parts = [department ? `${name} (${department})` : name];
   if (designation) parts.push(designation);
-  const email = demoEmail(name);
-  if (email) parts.push(email);
   return parts.join(" · ");
 }
 

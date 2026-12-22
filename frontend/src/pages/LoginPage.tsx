@@ -2,7 +2,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { api, ApiError, token, type User } from "../api/client";
 import SampleDataBadge from "../components/SampleDataBadge";
 import { ErrorText, Field, ui } from "../components/ui";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, type DemoAccount } from "../demo";
+import { DEMO_ACCOUNTS, type DemoAccount } from "../demo";
 
 function AccountButton({ account: a, selected, onPick }: { account: DemoAccount; selected: boolean; onPick: (email: string) => void }) {
   return (
@@ -30,7 +30,6 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const submitRef = useRef<HTMLButtonElement>(null);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -50,12 +49,7 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => 
   function pick(address: string) {
     setEmail(address);
     setError(null);
-    if (DEMO_PASSWORD) {
-      setPassword(DEMO_PASSWORD);
-      submitRef.current?.focus(); // Enter now signs in
-    } else {
-      passwordRef.current?.focus();
-    }
+    passwordRef.current?.focus();
   }
 
   // One labelled row per department (manager beside employee), HR first, the other organization last.
@@ -99,7 +93,7 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => 
             />
           </Field>
           <ErrorText message={error} />
-          <button ref={submitRef} type="submit" disabled={busy} className={`${ui.primary} w-full`}>
+          <button type="submit" disabled={busy} className={`${ui.primary} w-full`}>
             {busy ? "Signing in…" : "Sign in"}
           </button>
         </form>
@@ -108,17 +102,10 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => 
       <section aria-labelledby="demo-accounts" className={`${ui.card} p-4 sm:p-5`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="demo-accounts" className="text-base font-semibold text-slate-900">Demo accounts</h2>
-          {DEMO_PASSWORD ? (
-            <p className="text-sm text-slate-700">
-              Password for every account:{" "}
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-900">{DEMO_PASSWORD}</code>
-            </p>
-          ) : (
-            <p className="text-xs text-slate-500">All accounts share the demo password.</p>
-          )}
+          <p className="text-xs text-slate-500">All accounts share one password, given by the presenter.</p>
         </div>
         <p className="mt-1 text-xs text-slate-500">
-          Every person in the demo, as Name (Department) and designation. Pick one to fill in the sign-in form.
+          Every person in the demo, as Name (Department) and designation. Pick one to fill in the email.
         </p>
         <div className="mt-3 space-y-3">
           {groups.map(([label, list]) => (

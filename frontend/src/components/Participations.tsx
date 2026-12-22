@@ -1,7 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, type Directory, type InitiativeDetail, type Participation, type User } from "../api/client";
 import { useAction } from "../api/useAction";
-import { demoEmail } from "../demo";
 import { PersonOptions } from "./people";
 import StatusBadge from "./StatusBadge";
 import { Empty, ErrorText, Field, Section, ui } from "./ui";
@@ -159,8 +158,6 @@ function NominateForm({ initiative, onChanged }: { initiative: InitiativeDetail;
 
   const taken = new Set(initiative.participants.map((p) => p.user.id));
   const candidates = (directory?.users ?? []).filter((u) => !taken.has(u.id));
-  const selected = candidates.find((u) => u.id === userId);
-  const selectedEmail = selected ? demoEmail(selected.name) : undefined;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -182,11 +179,7 @@ function NominateForm({ initiative, onChanged }: { initiative: InitiativeDetail;
     <form onSubmit={submit} className={`${ui.card} space-y-3 p-4`}>
       <h3 className="font-medium text-slate-900">Nominate someone</h3>
       <div className="grid gap-3 sm:grid-cols-4">
-        <Field
-          label="Person"
-          className="sm:col-span-2"
-          hint={selected && selectedEmail ? `Demo: ${selected.name} answers by signing in as ${selectedEmail}` : undefined}
-        >
+        <Field label="Person" className="sm:col-span-2">
           <select required value={userId} onChange={(e) => setUserId(e.target.value === "" ? "" : Number(e.target.value))} className={`${ui.input} w-full`}>
             <option value="">Choose…</option>
             <PersonOptions users={candidates} departments={directory?.departments ?? []} />

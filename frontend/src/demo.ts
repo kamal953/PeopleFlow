@@ -1,12 +1,9 @@
 // Demo helpers for the sample-data site.
 //
 // DEMO_ACCOUNTS mirrors the seed data (backend/app/seed.py) so the login page can
-// list every demo person; keep the two in step. The password, and the sign-in
-// emails shown next to names inside the app, appear only in builds made with
-// VITE_DEMO_PASSWORD. Leave it unset for anything that is not sample data.
-
-export const DEMO_PASSWORD: string = (import.meta.env.VITE_DEMO_PASSWORD as string | undefined) ?? "";
-export const DEMO_MODE = DEMO_PASSWORD !== "";
+// list every demo person; keep the two in step. The demo password is never
+// compiled into the frontend or shown on the page: the presenter shares it
+// out of band.
 
 export type DemoAccount = {
   name: string;
@@ -40,10 +37,3 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
   { name: "Jordan Blake", department: null, designation: "HR", email: "hr@org-b.example",
     note: "Another organization: sees none of Organization A's data", otherOrganization: true },
 ];
-
-const EMAIL_BY_NAME = new Map(DEMO_ACCOUNTS.map((a) => [a.name, a.email]));
-
-/** The demo sign-in email for a person, shown next to names on the demo site only. */
-export function demoEmail(name: string): string | undefined {
-  return DEMO_MODE ? EMAIL_BY_NAME.get(name) : undefined;
-}

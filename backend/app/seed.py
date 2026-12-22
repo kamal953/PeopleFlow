@@ -289,10 +289,17 @@ def seed(session: Session) -> dict[str, int]:
 
 
 def main() -> None:
+    import sys
+
     from app.db import SessionLocal
 
+    with_scenarios = "--scenarios" in sys.argv[1:]
     with SessionLocal() as session:
         ids = seed(session)
+        if with_scenarios:
+            from app.seed_scenarios import seed_scenarios
+
+            ids.update(seed_scenarios(session))
         session.commit()
 
     print("Seeded Sample data. Every user's password is the value of SEED_PASSWORD.")
@@ -303,6 +310,10 @@ def main() -> None:
         print(f"  {slug}.manager@{ORG_A_DOMAIN}   {slug}.employee@{ORG_A_DOMAIN}")
     print(f"Organization B (id {ids['org_b']}):")
     print(f"  hr@{ORG_B_DOMAIN}")
+    if with_scenarios:
+        print(f"Organization C, scenarios (id {ids['org_c']}): hr@org-c.example and "
+              "<department>.manager / .employee@org-c.example "
+              "(accountmgmt, implementation, integration, warehouseops, training)")
 
 
 if __name__ == "__main__":
