@@ -203,7 +203,7 @@ Move from tracking work to helping managers improve how work gets done, in this 
 
 | Phase | Scope | AI |
 |---|---|---|
-| 0. Credible prototype | Version control: repository and tag `v1-demo` verified on GitHub (verify again before relying on them). Remove the public demo password from the login page and from built frontends; HTTPS and a domain before any redeploy; database backups; staging copy; **scenario seed** (below). Start AI provider, processing-region and data-handling due diligence (no real data is sent during it). No SSO, HR import or billing. | No |
+| 0. Credible prototype — **done** | Version control: repository and tag `v1-demo` on GitHub. Demo-password feature removed from the frontend. **Scenario seed** (below) with tests. User decisions (2026-12-22): HTTPS, domain, database backups and a staging copy are **not needed** while PeopleFlow is a concept on sample data with no live deployment; revisit before any redeploy for other people or any real data. AI provider, processing-region and data-handling due diligence is acknowledged as the user's paperwork, outside the code; no real data is sent, and it blocks nothing before Phase 4. No SSO, HR import or billing. | No |
 | 1. Templates and portfolio findings | Versioned initiative templates; deterministic cross-initiative findings | No |
 | 2. Intervention loop | Action contracts, interventions by HR and managers, outcome check, notifier interface | No |
 | 3. Validation study | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so. | No |
