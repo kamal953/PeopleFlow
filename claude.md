@@ -1,7 +1,7 @@
 # PeopleFlow — specification (V1 baseline + V2 roadmap)
 
 > **Status of this file.** Approved by the user on 2026-12-22 as Claude Code's instructions. Part A is the built V1 and stays unchanged. Part B is the V2 roadmap: approving this file does **not** approve building any Part B feature.
-> Items in Part B are marked **PROPOSED**. A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
+> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22). A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
 > The previous V1-only specification is in git history at tag `v1-demo`.
 
 ## Product status
@@ -187,14 +187,14 @@ Each state transition and each protected endpoint gets one allowed and one refus
 
 ---
 
-# Part B — V2 (all PROPOSED; nothing here is buildable until marked APPROVED)
+# Part B — V2 (PROPOSED unless marked APPROVED; only APPROVED items are buildable)
 
 ## B1. Direction
 Move from tracking work to helping managers improve how work gets done, in this order: reliable data, then interventions, then optional AI. Operational value must be shown without AI before AI is added.
 
 ## B2. Working rules for V2
-- Finish each phase with passing tests (V1's 204 tests must still pass), then stop and report before the next phase.
-- Ask before adding a dependency, table, endpoint or notification provider, even inside an approved phase. This draft names candidates; it does not approve them.
+- Finish each phase with passing tests (V1's 204 tests and every earlier V2 test must still pass, updated only where an approved decision changes them), then stop and report before the next phase.
+- Ask before adding a dependency, table, endpoint or notification provider, even inside an approved phase, unless an APPROVED section names it. PROPOSED sections name candidates; they do not approve them.
 - V1 stays stable. Do not change V1 behaviour or migrations; add new migrations only.
 - If a rule is ambiguous or contradicts another, ask instead of guessing.
 - Run the tests before saying something works.
@@ -204,7 +204,7 @@ Move from tracking work to helping managers improve how work gets done, in this 
 | Phase | Scope | AI |
 |---|---|---|
 | 0. Credible prototype — **done** | Version control: repository and tag `v1-demo` on GitHub. Demo-password feature removed from the frontend. **Scenario seed** (below) with tests. User decisions (2026-12-22): HTTPS, domain, database backups and a staging copy are **not needed** while PeopleFlow is a concept on sample data with no live deployment; revisit before any redeploy for other people or any real data. AI provider, processing-region and data-handling due diligence is acknowledged as the user's paperwork, outside the code; no real data is sent, and it blocks nothing before Phase 4. No SSO, HR import or billing. | No |
-| 1. Templates and portfolio findings | Versioned initiative templates; deterministic cross-initiative findings | No |
+| 1. Templates and portfolio findings — **APPROVED 2026-12-22** | Versioned initiative templates; deterministic cross-initiative findings (B4) | No |
 | 2. Intervention loop | Action contracts, interventions by HR and managers, outcome check, notifier interface | No |
 | 3. Validation study | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so. | No |
 | 4. AI explanation, then recommendations | Optional, evidence-checked, human-approved | Yes |
@@ -214,23 +214,160 @@ Move from tracking work to helping managers improve how work gets done, in this 
 
 **Two separate datasets.** *Development scenarios* (the planted problems above) are used to build and test the deterministic findings and to tune prompts. *Evaluation scenarios* are separate variations, written and fixed before prompt tuning, with predefined expected findings and evidence. They are held out: never used to tune a prompt. Limit to state in reports: the AI is tested on data we wrote, so a pass shows it follows our scenarios, not that it works on real operations.
 
-## B4. Phase 1 — PROPOSED additions
-- **Templates (new tables, versioned).** A template has versions. A version lists departments, tasks and dependencies with handoff criteria. Creating an initiative from a template copies it and stores the version it came from, so editing a template never changes old initiatives. A published version is immutable; changes make a new version.
-- **Department mapping.** A template names department *roles* (for example "Sales", "Pre-sales"). Creating an initiative requires an explicit mapping from each role to one of the organization's departments. If a role cannot be mapped, creation stops with 422; tasks are never assigned to a guessed department. Candidate tables: `initiative_templates`, `template_versions`, `template_tasks`, `template_dependencies`; candidate column: `initiatives.template_version_id`. Exact shape decided at the start of the phase.
-- **Initiatives stay independent.** No links between initiatives and no cross-initiative dependencies (they would break the single-initiative lock and cycle check). Patterns are found from existing relationships only.
-- **Deterministic findings**, computed from records on request and never stored, built on `services/health.py`:
-  - department pairs with repeated returned handoffs;
-  - open blockers grouped by resolver department;
-  - overdue handoffs and the initiatives they affect;
-  - committed hours per person across active initiatives (a fact, from `hours_per_week`).
-- A department appearing in several initiatives is **not** evidence of overload. Never label a person or department "overloaded" without real availability data.
-- Candidate endpoints: `GET /templates`, optional `template_version_id` on `POST /initiatives`, `GET /portfolio`. All need approval.
-- **Who sees what (enforced in backend retrieval, not the frontend).**
-  - HR: all findings in the organization.
-  - Manager: findings about records their department is part of (its tasks, handoffs as giver or receiver, blockers it resolves). For other departments, only counts and status of the shared handoff or blocker, no other detail.
-  - Employee: only findings about their own tasks and handoffs.
-  - Committed hours are visible to HR and to the person's own manager only. No employee-level workload or development data is shown to anyone else.
-  - No employee ranking.
+## B4. Phase 1 — templates and portfolio findings (APPROVED 2026-12-22)
+Approved by the user on 2026-12-22: decisions D1–D9, the architecture below, and the manager blocker-visibility rule. The full proposal is in git history (`PHASE1_PROPOSAL.md`). The tables, columns and endpoints named here are approved. Anything not named here still needs approval.
+Build order: **slice 1a** (templates, create-from-template, planned links, scenario seed, UI), then **slice 1b** (portfolio and visibility). Run the full suite after each slice, and give one report at the end of the phase. Phase 1 has no AI, no notifications, no stored findings and no links between initiatives.
+
+**Decisions**
+- **D1.** Templates are seed-only. There are no endpoints or screens to create or edit them; versioning lives in the tables.
+- **D2.** Two template roles mapped to the same department gives 422, so every template link stays a cross-department handoff.
+- **D3.** Template links are created one at a time through the existing `POST /dependencies`, from a "Planned links" list. No new endpoint.
+- **D4.** `GET /portfolio` is for HR and managers; employees get 403.
+- **D5.** Findings contain no free text (criteria, return reasons, blocker descriptions) and no person names. Committed hours are the only exception.
+- **D6.** Template-step comparison is HR only, and only for a version used by at least 2 active initiatives.
+- **D7.** *Repeated returns:* a (giver department → receiver department) pair with at least 2 return events. *Waiting on the same department:* open blockers from at least 2 initiatives with the same resolver department.
+- **D8.** The scenario seed is rebuilt from the three templates (below).
+- **D9.** `python -m app.seed` always includes Organization C; there is no `--scenarios` flag. The login page lists Organization C as a "Scenario organization" group. Tests call `seed()` and `seed_scenarios()` separately.
+
+**Tables** (new migration only). Each has id, org_id, created_at, `UNIQUE (org_id, id)` and composite foreign keys, as in V1.
+
+| Table | Columns | Constraints |
+|---|---|---|
+| `initiative_templates` | name, description | `UNIQUE (org_id, name)` |
+| `template_versions` | template_id, version (≥ 1) | `UNIQUE (org_id, template_id, version)` |
+| `template_tasks` | version_id, position (≥ 1), department_role, title, due_offset_days (≥ 0) | `UNIQUE (org_id, version_id, position)`; `UNIQUE (org_id, version_id, id)`; role and title not empty |
+| `template_dependencies` | version_id, predecessor_template_task_id, successor_template_task_id, criteria | `UNIQUE (org_id, predecessor, successor)`; predecessor ≠ successor; foreign keys `(org_id, version_id, step_id)` → `template_tasks (org_id, version_id, id)`, so both steps belong to the same version |
+
+- New nullable columns: `initiatives.template_version_id` and `tasks.template_task_id`, indexed `(org_id, template_version_id)` and `(org_id, template_task_id)`. They are null for V1 data and for tasks the owner adds later.
+- A trigger rejects UPDATE and DELETE on all four template tables, as `handoff_events` does; TRUNCATE still works for the seed and tests. A change is a new version, and initiatives keep the version they came from.
+- In seeded versions, links form no cycle and the two steps of a link have different roles. Tests check both.
+
+**Create from a template: `POST /initiatives`** (HR only, as in V1) accepts optional `template_version_id`, `department_map` (role → department_id) and `start_date`. Requests without them behave exactly as in V1.
+- **404:** the version is not in the caller's organization. A missing version and another organization's version give an identical status and body. V1's 422s for owner, sponsor and departments are unchanged.
+- **422 when:**
+  - a role is unmapped;
+  - the map names a role the version doesn't have;
+  - a mapped department is not in the organization;
+  - two roles map to the same department;
+  - `department_map` or `start_date` is sent without a template;
+  - `department_ids` is sent with a template;
+  - neither a template nor `department_ids` is sent;
+  - `start_date` is before today;
+  - the initiative's `due_date` is earlier than `start_date` plus the largest offset. The message names the earliest allowed date.
+- `start_date` defaults to the server's local date. It is not stored.
+- Each step becomes a task: department from the map, title copied, `due_date` = `start_date` + `due_offset_days`, no assignee, `template_task_id` set. The initiative's departments are the mapped ones. Everything runs in one transaction under the existing idempotency handling.
+
+**Planned links: `GET /initiatives/{id}`** gains two fields, computed and never stored. They are new fields only; no existing field changes.
+- `template`: {name, version}, or null.
+- `planned_links`: empty for an initiative without a template. Each item has predecessor_task_id, successor_task_id, criteria, due_date (the predecessor task's due date), status and reason.
+
+`status` is the first that applies:
+1. `created`: a dependency between the two tasks exists.
+2. `not_possible`: V1 would refuse with 409. `reason` is the first that applies:
+   - `initiative_completed`
+   - `predecessor_completed`
+   - `successor_started` (the successor is no longer not_started)
+   - `would_cycle` (the successor already leads to the predecessor through existing links)
+3. `needs_assignees`: either task has no assignee.
+4. `ready`.
+
+`reason` is null except for `not_possible`. The status is advice: V1 still enforces every rule when the owner creates the link.
+
+**`GET /templates`:** HR only (403 otherwise). Returns the caller's organization's templates with their versions, steps and links.
+
+**Seeded templates** (Organization C, version 1). Offsets are days after the start date. The names are generic operations steps, not claims about any company.
+- **Warehouse onboarding and go-live**
+  - Steps:
+    1. Account Management "Hand over signed warehouse scope" (3)
+    2. Implementation "Configure warehouse in the platform" (14)
+    3. Integration "Connect shipping and ERP integrations" (24)
+    4. Warehouse Operations "Validate pick, pack and dispatch flow" (30)
+    5. Training "Prepare go-live training" (35)
+  - Links:
+    - 1→2 "Scope lists sites, sales channels and the go-live date."
+    - 2→3 "Platform configuration is complete and documented."
+    - 3→4 "Integrations pass an end-to-end test order."
+    - 2→5 "Configuration is documented for trainers."
+- **Marketplace or courier integration rollout**
+  - Steps:
+    1. Implementation "Collect channel requirements" (5)
+    2. Integration "Build order and label sync" (15)
+    3. Warehouse Operations "Test on live orders" (20)
+    4. Training "Train warehouse staff on the new channel" (26)
+  - Links:
+    - 1→2 "Requirements cover order flow, labels, pickup windows and cut-off times."
+    - 2→3 "Sync passes the agreed test cases in the test environment."
+    - 3→4 "Live-order test results are signed off."
+- **Fulfilment improvement**
+  - Steps:
+    1. Warehouse Operations "Define the improvement measures" (5)
+    2. Integration "Expose the data feed" (15)
+    3. Training "Publish the operating guide" (25)
+  - Links:
+    - 1→2 "Measures are defined with formulas and data sources."
+    - 2→3 "Data feed is live and documented."
+
+**Portfolio: `GET /portfolio`.**
+- Covers active initiatives of the caller's organization.
+- Computed on request and never stored.
+- Labelled "Sample data".
+- "Today" is the server's local date, and "overdue" means what it means in V1.
+- Every list is alphabetical (template steps by position) and never ranked by size.
+
+| Finding | Definition | Each item shows (HR view) |
+|---|---|---|
+| Waiting on a department | Open blockers grouped by resolver department. A group is *shared* when its blockers come from at least 2 initiatives. | Department; open blockers; per blocker: initiative, blocked task title, days open |
+| Repeated returns between departments | Return events on handoffs in active initiatives, by (giver task's department → receiver task's department). Listed at 2 or more events. | Both departments; return events; handoffs returned; handoffs still unaccepted; initiatives |
+| Overdue handoffs | Unaccepted handoffs past their due date | Initiative; both departments and task titles; days overdue; whether the successor task is also overdue |
+| Template steps (HR only) | Each version used by at least 2 active initiatives. Per link: initiatives where it was created, handoffs returned at least once, return events, overdue now. Per step: tasks overdue now, tasks completed after their due date. | Template, version, step or link, counts |
+| Committed hours | Sum of `hours_per_week` over a person's **accepted** participations in active initiatives | Person (name, department); total a week; each initiative with its hours. Sorted by name; no thresholds, colours or "overloaded" labels |
+
+**Who sees what.** The backend query enforces this, with a separate response model for managers. A field a manager may not see is absent from the JSON, not null.
+- **HR:** everything in the organization.
+- **Manager:** only items their department takes part in: a blocker it resolves or whose blocked task is its own, or a return pair or overdue handoff where it is giver or receiver. Nothing else appears, not even as a count.
+  - Their own side is shown in full: their own task titles, initiative title, dates and counts.
+  - The other side shows only the department's name, a status and counts: no task title, person or free text.
+  - **Blockers:** if the blocked task is their department's, its title is shown. If their department only resolves the blocker, they see the initiative, the blocked task's department, its status and days open, but not the task title.
+  - No blocker description or other free text, ever.
+  - Committed hours only for their direct reports (`users.manager_id`).
+  - No template-step finding.
+- **Employee:** 403.
+- **Other organizations:** nothing.
+
+A department appearing in several initiatives is **not** evidence of overload: never label a person or department "overloaded". No employee ranking. Opening a record still goes through V1's permissions.
+
+**Scenario seed (D8).**
+- Organization C gets the three templates, with departments named like the roles.
+- The five scenario initiatives are built from the templates, keeping Phase 0's planted problems:
+  - Client Alpha (warehouse): link 2→3 returned twice, so **stalled**.
+  - Marketplace rollout (integration): link 2→3 overdue and its successor overdue, so **stalled**.
+  - Courier rollout (integration): open blocker on step 3, resolver Integration, so **at risk**.
+  - Client Beta (warehouse): open blocker on step 5, resolver Integration, so **at risk**.
+  - Dispatch SLA (fulfilment): one blocker resolved in 5 hours, so **on track**.
+- Record keys are names, not list positions.
+- Committed hours come only from records. The Integration employee has five accepted participations of 6 hours (30 a week), each with an assigned task in that initiative.
+- Tests compare the Portfolio figure with an independent SUM, and check that every accepted participation in Organization C has an assigned task.
+
+**Frontend.**
+- **New-initiative form:** an optional template picker. Role → department pickers are prefilled only on an exact name match, and HR confirms each one. A start date field.
+- **Initiative page:** "From template: name, version", and a Planned links list with the reason in words. The owner's "Create link" opens the existing link form prefilled with criteria and due date, which the owner can change. Others see the list read-only.
+- **Portfolio page:** a nav link for HR and managers, the five sections, "Sample data", and factual wording only.
+- **Login page:** an Organization C group.
+
+**Tests** (real PostgreSQL).
+- One allowed and one refused case for each endpoint and rule, including every 422 above.
+- The identical 404 for missing and foreign versions.
+- Idempotency: a replay creates no duplicate tasks, and the same key with a new body gives 422.
+- Template tables reject UPDATE and DELETE.
+- A version 2 leaves an initiative made from version 1 unchanged.
+- Planned-link transitions, and each precedence overlap.
+- Portfolio findings match the planted scenarios.
+- Manager visibility: the serialised JSON contains none of the other side's titles and no free text.
+- Isolation, and completed initiatives are excluded.
+- Regression: the 212 existing tests pass, with Phase 0's scenario tests updated per D8, and `npm run build` passes.
+- Mutation checks: removing the manager department filter, the distinct-department check or the immutability trigger must each make a test fail.
+
+**Not in Phase 1:** template authoring, comparisons across template versions, automatic link creation, links between initiatives, availability or overload conclusions, rankings, stored findings, notifications, AI.
 
 ## B5. Phase 2 — action contracts and interventions (PROPOSED)
 Every allowed action is a named contract that defines:
@@ -297,5 +434,5 @@ Links between initiatives, agents, SSO, HR-system import, billing and client onb
 1. Email provider and delivery semantics, later Teams or Slack.
 2. Who may approve each action (HR only, or managers for their own scope), and how a department's responsible manager is designated.
 3. AI provider, region, data handling and retention (only if real data is ever approved).
-4. Whether to approve the Phase 1 template tables.
+4. *Decided 2026-12-22:* the Phase 1 template tables are approved (B4).
 5. Minimum evaluation-set size and reviewers for Phase 4.
