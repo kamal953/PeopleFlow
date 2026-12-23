@@ -1,6 +1,11 @@
 # Phase 2 proposal: action contracts and interventions
 
-**Status: PROPOSED, not approved.** Nothing here may be built until the user marks it APPROVED in `claude.md` (B5). This document is for review. It changes no code.
+**Status: APPROVED 2026-12-23**, after a second team review. The approved specification is B5 in `claude.md`, which takes precedence over this document.
+
+The second review added three clarifications, which are included in B5:
+1. **Migration numbering.** Checked against the repository: `0001` → `0002` (Phase 1 templates), with a single head `0002`. The new migration is `0003` with `down_revision = '0002'`.
+2. **Several interventions on one handoff.** Each keeps its own timestamp and previous-value snapshot. Each outcome is measured against the first acceptance event after that intervention. An edited due date changes the current overdue status but never rewrites an earlier snapshot.
+3. **Notifier failure after commit.** The API still returns 201. The failure is logged separately, and the intervention record is unchanged. Nothing implies delivery.
 
 **Revised 2026-12-23 after the team review.** The review approved the direction and decisions P2-D1 to P2-D13 in principle, subject to six corrections. These are now included:
 1. Valid action–target combinations are enforced by the service and by database constraints (P2-D2, P2-D11).
