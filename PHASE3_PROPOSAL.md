@@ -1,6 +1,6 @@
 # Phase 3 proposal: concept-validation and usability study
 
-> **Status: PROPOSED, not approved.** Nothing here may be built until the user marks it APPROVED in `claude.md`. Baseline: Phase 2 closed at commit `02682e5`, 310 backend tests passing.
+> **Status: direction approved by the user on 2026-12-23, with decisions P3-D1 to D7 accepted and two clarifications incorporated (section 8).** It becomes buildable when `claude.md` marks it APPROVED. Baseline: Phase 2 closed at commit `02682e5`, 310 backend tests passing.
 > This proposal answers the five questions required before Phase 3 can start: the problem, why it belongs in PeopleFlow, what it depends on, scope and exclusions, and acceptance criteria with verification.
 
 ## 1. The problem it solves
@@ -48,17 +48,17 @@ Phase 3 has two parts. **Part A** is what Claude Code builds and verifies. **Par
      2. an overdue handoff whose successor task is also overdue;
      3. two initiatives with open blockers resolved by the same department, other than Integration;
      4. one initiative with no real delay;
-     5. one pre-seeded intervention with a resolved outcome and one with an open outcome, both written through `services/interventions.py`.
+     5. two pre-seeded interventions, written through `services/interventions.py` and chosen so that they cannot interfere with the evaluator's actions (section 8.1).
    - Generic names only; no real company or client names.
 2. **Study seed command.** `python -m app.study_seed --sessions N` creates N identical study organizations, "Study S01" to "Study S0N". Each has pseudonymous accounts (for example `hr@s01.study.example`) and no real names. It is a separate command: `python -m app.seed` and the login page's demo list stay as they are. Running it again replaces only the study organizations.
 3. **Metrics script, read-only.** `python -m app.study_metrics --org S01` prints the record-based B8 metrics for one study organization as JSON and as a Markdown table (section 6). It is a script, not an endpoint, and it never writes.
 4. **Study documents** (in the repository, sample content only):
    - `STUDY_PROTOCOL.md`: purpose, evaluator profile, consent procedure, session flow, data handling, pre-set thresholds and their stopping rule, and the limits of the evidence;
-   - `STUDY_FACILITATOR_GUIDE.md`: the session script minute by minute, including the counterpart moves the facilitator makes as other roles;
-   - `STUDY_TASKS.md`: the evaluator task sheet, without answers;
+   - `STUDY_FACILITATOR_GUIDE.md`: the session script minute by minute, including the counterpart moves the facilitator makes as other roles. It refers to targets by step ("the blocker the evaluator escalated in step 5"), never by name; the exact accounts and targets are on the private facilitator card;
+   - `STUDY_TASKS.md`: the evaluator task sheet. It contains no answers, and no account, department or initiative name that would give one away;
    - `STUDY_QUESTIONNAIRE.md`: the post-session questionnaire (section 6);
    - `STUDY_RESULTS_TEMPLATE.md`: the aggregate results report, with a section listing every limit.
-5. **Answer key.** The expected answer and the evidence for each task, fixed before the first session. It is held **outside the public repository** (P3-D6), because the repository is public and evaluators could find it there. The tests assert the same facts from the seed, so it stays checkable.
+5. **Answer key and facilitator card.** The expected answers, the evidence and the scoring criteria for each task, plus a facilitator card with the exact accounts and targets for each step. Both are fixed before the first session and held **outside the public repository** (P3-D6). The tests never read them: they assert the scenario facts independently (section 8.2).
 6. **Pilot dry run.** Claude Code runs the whole facilitator script against a fresh study organization in a headless browser, playing every role. This shows that each task can be completed and that each counterpart move works. Pilot data is never counted as study data.
 
 ### Part B: running the study (the user, after Part A is accepted)
@@ -82,7 +82,7 @@ Phase 3 has two parts. **Part A** is what Claude Code builds and verifies. **Par
 | 8 | HR | The facilitator, as the resolver, resolves the blocker. Read the outcome aloud and say what it means (checks the "after, not because" reading) |
 | 9 | none | Questionnaire |
 
-Evaluators switch personas through accounts the facilitator gives them. The facilitator plays every counterpart (giver, receiver, resolver) by following the script, so every session sees the same sequence.
+Evaluators switch personas through accounts the facilitator gives them from the private card. The facilitator plays every counterpart (giver, receiver, resolver) by following the script, so every session sees the same sequence. The personas are fixed by the seed (section 8.1); for example, the step 5 manager is not the owner of that initiative, so the intervention is recorded with a department-manager label.
 
 ## 5. Explicit exclusions
 
@@ -122,7 +122,7 @@ In a scripted study these record figures mostly describe the scenario and the fa
 - **Usefulness:** a 5-point rating for each finding type (waiting on a department, repeated returns, overdue handoffs, committed hours) and for interventions, plus one open comment each.
 - **Usability:** the standard 10-item System Usability Scale.
 
-### 6.2 Thresholds, fixed before the first session (P3-D5; proposed values)
+### 6.2 Thresholds, fixed before the first session (P3-D5, accepted)
 
 | Measure | Proposed threshold |
 |---|---|
@@ -131,6 +131,14 @@ In a scripted study these record figures mostly describe the scenario and the fa
 | Outcome read as causal (task 8) | at most 1 evaluator |
 | Usefulness | median at least 4 of 5, for each finding type |
 | System Usability Scale | mean at least 68 |
+
+**Counting rule for "80%".** With N counted evaluators, a threshold of 80% means at least ⌈0.8 × N⌉ of them:
+
+| N | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|
+| Required | 4 | 5 | 6 | 7 |
+
+Every percentage in the results is reported with its numerator and denominator (for example "5 of 6, 83%"). With 5 to 8 evaluators, the results describe this group; they are not a statistical estimate for any wider population, and they do not establish broad market validation.
 
 The thresholds and the answer key are fixed and dated before the first counted session and never changed afterwards. Every result is reported, including those that miss a threshold. A missed threshold is a finding, not a reason to re-run the study until it passes.
 
@@ -143,6 +151,8 @@ The thresholds and the answer key are fixed and dated before the first counted s
   - running `study_seed` again replaces only study organizations;
   - `study_metrics` matches independent SQL on a scripted sequence of actions;
   - `study_metrics` writes nothing (a row-count check before and after);
+  - **session executability:** on a fresh study organization, the whole scripted sequence runs through the API with the expected results: the step 5 escalation gives 201 with a non-empty recipient list and no duplicate refusal, the step 6 edit gives 201, the facilitator's counterpart moves succeed, and the step 8 outcome reads "Resolved … after the intervention" while the seeded open intervention stays open;
+  - **no answers in public documents:** a test reads `STUDY_TASKS.md` and `STUDY_FACILITATOR_GUIDE.md` and fails if either names a planted answer (the shared department, the repeatedly-returned pair, the overdue handoff's initiative or tasks, the no-delay initiative) or a study account;
   - no real-looking personal data in the study seed (pseudonymous names and the `.study.example` domain only);
   - the 310 existing tests pass unchanged, and `npm run build` passes.
 - **Mutation checks:** each must make a test fail:
@@ -156,21 +166,46 @@ The thresholds and the answer key are fixed and dated before the first counted s
 
 Phase 3 is complete when the user has run the planned sessions and the results report is filled in from aggregates. The report must include the limits below, and the user must have reviewed it. Whether the results justify proposing Phase 4 is then the user's decision.
 
-**Limits every report states:** the data is synthetic and was written by the builders; the sample is small; evaluators are not real PeopleFlow users; the facilitator played every counterpart; the results show whether the concept is usable and understood in a controlled setting. They do not show that it works on real operations, that interventions cause improvement, or that any organization has these problems.
+**Limits every report states:** the data is synthetic and was written by the builders; the sample is small; evaluators are not real PeopleFlow users; the facilitator played every counterpart; the results show whether the concept is usable and understood in a controlled setting. They do not show that it works on real operations, that interventions cause improvement, or that any organization has these problems. A successful study supports one claim only: a small group of evaluators could understand and use this prototype under controlled conditions. It cannot establish product-market fit, operational improvement, or demand from any organization.
 
-## 7. Decisions needed from the user
+## 7. Decisions (all accepted by the user on 2026-12-23)
 
 | # | Decision | Recommendation |
 |---|---|---|
-| P3-D1 | Session mode: in person or screen share on a local machine, or a deployed copy for remote evaluators | **Local, in person or screen share.** It needs no deployment, so the Phase 0 HTTPS and access decisions can stay closed |
-| P3-D2 | Study scenarios: a new variation, or reuse Organization C | **New variation.** Organization C's answers are published in the repository and rehearsed in demos |
-| P3-D3 | Measurement: facilitator observation only, or in-app instrumentation | **Facilitator only.** In-app instrumentation would need a new table and privacy design, and can be proposed later if needed |
-| P3-D4 | Evaluators: number and profile | **5 to 8** consenting adults with HR, people-manager or operations-coordination experience; not staff of a target organization unless the user says so; recruited by the user |
-| P3-D5 | Thresholds | As in 6.2, or the user's own, fixed before the first session |
-| P3-D6 | Where the answer key and raw sheets are kept | **Outside the public repository**, with the user. Only aggregate, anonymised results may be committed, after the user reviews them |
-| P3-D7 | Consent form | Written by the user. It says: synthetic data only, no recording, responses kept by evaluator code, aggregate results may be shared. Legal review if the user is unsure (as `claude.md` advises for anything touching personal data). This proposal makes no compliance claim |
+| P3-D1 | Session mode: in person or screen share on a local machine, or a deployed copy for remote evaluators | **Accepted: local.** In person is simplest. A remote evaluator must operate the application themselves, not watch the facilitator: the session then uses a screen-sharing tool that gives the evaluator remote control of the facilitator's local study environment. Nothing is deployed, so the Phase 0 HTTPS and access decisions stay closed |
+| P3-D2 | Study scenarios: a new variation, or reuse Organization C | **Accepted: new variation.** Organization C's answers are published in the repository and rehearsed in demos |
+| P3-D3 | Measurement: facilitator observation only, or in-app instrumentation | **Accepted: facilitator only.** In-app instrumentation would need a new table and privacy design, and can be proposed later if needed |
+| P3-D4 | Evaluators: number and profile | **Accepted: 5 to 8** consenting adults with HR, people-manager or operations-coordination experience; not staff of a target organization unless the user says so; recruited by the user |
+| P3-D5 | Thresholds | **Accepted: as in 6.2**, with the count rule ⌈0.8 × N⌉, fixed before the first counted session |
+| P3-D6 | Where the answer key and raw sheets are kept | **Accepted: outside the public repository**, with the user. Only aggregate, anonymised results may be committed, after the user reviews them |
+| P3-D7 | Consent form | **Accepted: written by the user.** The study proceeds only with informed, voluntary participation. It says: synthetic data only, no recording, responses kept by evaluator code, aggregate results may be shared. Legal review if the user is unsure (as `claude.md` advises for anything touching personal data). This proposal makes no compliance claim |
 
-## 8. Order of work, if approved
+## 8. Clarifications required before approval (incorporated 2026-12-23)
+
+### 8.1 Pre-seeded interventions do not interfere with the session
+
+The seed fixes every persona, target and seeded intervention, so the scripted steps are always executable:
+
+| Item | Definition |
+|---|---|
+| Shared resolver department | Department R resolves two open blockers: blocker X in initiative X, blocker Y in initiative Y |
+| Step 5 persona | The manager of the department whose task carries blocker X. That department is not R, and this manager does not own initiative X |
+| Step 6 persona | The owner of the initiative with the twice-returned handoff (status `returned`, giver task in progress) |
+| Step 7 persona | The manager of department R |
+| Step 8 counterpart | The facilitator, as the manager of department R, resolves blocker X |
+| Seeded intervention 1 (open outcome) | An **escalation** of blocker **Y** by the **owner of initiative Y**: a different actor and a different blocker from step 5. It stays open throughout the session |
+| Seeded intervention 2 (resolved outcome) | An **HR note** on the no-delay initiative's blocker, recorded before that blocker was resolved: "Resolved less than a day after the intervention" |
+
+No seeded escalation is by the step 5 persona or on blocker X, so the evaluator's escalation can never be refused as a duplicate (B5: at most one escalation per blocker per actor). The seeded note has no uniqueness rule. Nothing is seeded on the twice-returned handoff, so step 6 meets no earlier edit. In step 7, R's manager sees both escalations with role labels only, and in step 8 the evaluator's escalation becomes resolved while the seeded one stays open, which gives a contrast to read. The session-executability test (6.3) checks all of this on a fresh study organization.
+
+### 8.2 The answer key stays private
+
+- The answer key and the facilitator card live only outside the public repository. No test, script or document in the repository reads them, refers to their location, or needs them to be present.
+- The tests assert the scenario facts directly from the seed and the API: which department two initiatives wait on, which pair has two return events, which handoff is overdue with its successor, which initiative has no finding, and the seeded interventions' outcomes.
+- `STUDY_TASKS.md` and `STUDY_FACILITATOR_GUIDE.md` contain no answers. A test enforces this (6.3).
+- **Residual risk, stated plainly.** The repository is public, and the study seed's code and tests describe the planted problems, as Organization C's do. Someone who reads the repository could work out the answers. The protocol therefore does not point evaluators to the repository, the briefing asks them not to look the project up before or during the session, and the results report records any evaluator who says they had seen it. Keeping the seed itself out of the repository would remove this risk, but it would also make the study impossible to check, so it is not proposed.
+
+## 9. Order of work
 
 1. **Slice 3a:** study scenario variation, `study_seed`, tests and mutation checks.
 2. **Slice 3b:** `study_metrics`, tests and mutation checks.
