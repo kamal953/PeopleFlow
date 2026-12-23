@@ -118,6 +118,26 @@ What to show:
 
 Say: "These are facts from the records, not verdicts. Being in several initiatives is not evidence that a person or a team is overloaded, and nothing is ranked."
 
+### 3.9 Interventions (Organization C)
+An intervention records what someone did about a finding. Its outcome is worked out from the records each time the page loads, and it says what happened *after* the intervention, never that the intervention caused it. Interventions never change a finding, a health status or a dashboard figure.
+
+| Action | Who | On what |
+|---|---|---|
+| **Note** | HR (anywhere); the initiative owner; a manager on items that involve their department | An open blocker or a handoff not yet accepted |
+| **Escalate** | HR; the owner; a manager whose department's task is blocked by another department (once per person per blocker) | An open blocker only |
+| **Edit criteria or due date** | The initiative owner only | A handoff in draft or returned; both previous values are kept |
+
+The sample data starts with two: an HR note on Client Alpha's twice-returned handoff (a day old) and an escalation of the courier rollout blocker by Tomas Silva, the Warehouse Operations manager (two days old).
+
+What to show:
+- **As Riley (HR):** the Portfolio's **Interventions** section lists both, in full: author, note and outcome ("Still unaccepted, 1 day after the intervention", "Still open, 2 days after the intervention"). Press **Intervene** on Client Beta's blocker and record a note: it appears with "less than a day after the intervention".
+- **As Hana Sato** (Training manager): Client Beta's training task is blocked by Integration, so **Intervene** also offers **Escalate**. Recording it shows "Escalation recorded". Nothing is sent to anyone; the server only writes a log line with ids. A second escalation by Hana is refused.
+- **As Lena Fischer** (Integration manager): she sees these interventions because they involve Integration, but with the author's role only ("Warehouse Operations manager", "Training manager", "HR"): no note, no name.
+- **As Kofi Mensah** (`implementation.manager@org-c.example`, owner of Client Alpha): on the initiative page, a returned or draft handoff has **Edit criteria or due date**. Change the criteria: the card shows the new text, the handoff stays returned, and the Interventions section shows "Previously: due …; criteria …".
+- **As Ishita Rao** (`implementation.employee@org-c.example`, a participant): the initiative page lists the edit and its outcome, without the note, the author or the previous values.
+
+Say: "The person allowed to act records it; there is no approval step. Escalation is recorded, not delivered: there is no email or chat integration in this concept."
+
 ---
 
 ## 4. The rules the system enforces (the part that makes it trustworthy)
@@ -190,6 +210,8 @@ A missing review shows as **Not reviewed**. There are no scores, ratings or rank
 
 **5 minutes (the Portfolio, Organization C).** Section 3.8: Riley's Portfolio, then Lena's and Hana's, to show that a manager sees only the items that involve their department.
 
+**5 minutes (interventions, Organization C).** Section 3.9: Riley's Interventions section and a new note, Hana's escalation, Lena's role-only view, then Kofi edits a returned handoff's criteria.
+
 **20 minutes (everything).** Add: HR creates an initiative; HR nominates Elena, she declines with a reason, HR reopens, she accepts; Grace creates a task and assigns it to Elena; Tom reports a blocker, Daniel resolves it; Grace creates two assigned tasks, links them one way and shows the reverse link being refused; Grace completes the initiative and shows it becoming read-only.
 
 ---
@@ -200,13 +222,14 @@ A missing review shows as **Not reviewed**. There are no scores, ratings or rank
 - **Can one company see another's data?** No. Everything is filtered by the signed-in person's organization on the server.
 - **Does it rate or rank people?** No, by design.
 - **Does it say who is overloaded?** No. Committed hours are the hours a week recorded on accepted participations, with no thresholds, colours or labels. Being in several initiatives is not evidence of overload.
-- **Does it send emails or notifications?** No. People see what needs them on My work.
+- **Does it send emails or notifications?** No. People see what needs them on My work. An escalation is recorded and the server writes a log line with ids only; nothing is delivered.
+- **Does an intervention fix the problem?** The outcome only says what happened after it ("Resolved 2 days after the intervention"). There is no control group, so it never claims cause, and outcomes are not added up into a success rate.
 - **What if two people click at once?** Only one succeeds; the other is told the state changed (for example, two people accepting the same handoff).
 - **Is it ready for real use?** It works end to end, but it needs HTTPS (which needs a domain name) before real data.
 
 ## 9. What is not included
 
-- Notifications, AI features and interventions are not built. They are later V2 phases, proposed but not approved.
+- Real notifications (email, Teams, Slack), an approval step for interventions, reassignment as an intervention and AI features are not built. AI is a later V2 phase, proposed but not approved.
 - Templates cannot be created or edited from the screen; they come from the sample data.
 - Managers are allowed to nominate and reopen their own direct reports, but only through the API; the screen offers nominating to HR and initiative owners.
 - New skills cannot be added from the screen; the skills list is fixed.
