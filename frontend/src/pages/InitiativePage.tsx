@@ -3,6 +3,7 @@ import { api, type InitiativeDetail, type PlannedLink, type User } from "../api/
 import BlockerCard from "../components/BlockerCard";
 import HandoffCard from "../components/HandoffCard";
 import HealthBadge from "../components/HealthBadge";
+import { InitiativeInterventions } from "../components/Interventions";
 import { CreateTaskForm, DependencyForm, type LinkPrefill } from "../components/OwnerForms";
 import { CompleteInitiativeForm, ParticipantsSection } from "../components/Participations";
 import PlannedLinks from "../components/PlannedLinks";
@@ -203,6 +204,8 @@ export default function InitiativePage({ initiativeId, me, onOpenReport }: Props
           </div>
         )}
       </Section>
+
+      <InitiativeInterventions initiative={initiative} />
 
       {isOwner && active && (
         <Section title="Finish">

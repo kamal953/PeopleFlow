@@ -276,23 +276,49 @@ class Blocker(Base):
 
 
 class Intervention(Base):
+    """Phase 2 (claude.md B5): an action an authorised person took on a blocker
+    or handoff. Append-only (trigger in migration 0003). Rows are written only by
+    services/interventions.py. actor_role and actor_department_id are a snapshot
+    taken when the action was recorded and are never recalculated."""
+
     __tablename__ = "interventions"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     org_id: Mapped[int] = _org_id()
     initiative_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     handoff_id: Mapped[int | None] = mapped_column(BigInteger)
     blocker_id: Mapped[int | None] = mapped_column(BigInteger)
-    hr_user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    note: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_department_id: Mapped[int | None] = mapped_column(BigInteger)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    previous_criteria: Mapped[str | None] = mapped_column(Text)
+    previous_due_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = _created_at()
     __table_args__ = (
         UniqueConstraint("org_id", "id"),
         CheckConstraint("num_nonnulls(handoff_id, blocker_id) = 1", name="one_target"),
+        CheckConstraint("actor_role IN ('hr', 'owner', 'manager')", name="actor_role"),
+        CheckConstraint("action IN ('note', 'escalate', 'edit_handoff')", name="action"),
+        CheckConstraint("action <> 'escalate' OR blocker_id IS NOT NULL", name="escalate_target"),
+        CheckConstraint("action <> 'edit_handoff' OR handoff_id IS NOT NULL", name="edit_target"),
+        CheckConstraint(
+            "CASE WHEN action = 'edit_handoff'"
+            " THEN previous_criteria IS NOT NULL AND previous_due_date IS NOT NULL"
+            " ELSE previous_criteria IS NULL AND previous_due_date IS NULL END",
+            name="previous_values",
+        ),
+        CheckConstraint(
+            "action = 'edit_handoff' OR length(btrim(coalesce(note, ''))) > 0", name="note_required"
+        ),
         _org_fk(["initiative_id"], "initiatives"),
         _org_fk(["handoff_id"], "handoffs"),
         _org_fk(["blocker_id"], "blockers"),
-        _org_fk(["hr_user_id"], "users"),
+        _org_fk(["actor_id"], "users"),
+        _org_fk(["actor_department_id"], "departments"),
         Index(None, "org_id", "initiative_id"),
+        Index(None, "org_id", "blocker_id"),
+        Index(None, "org_id", "handoff_id"),
     )
 
 

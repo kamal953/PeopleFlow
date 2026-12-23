@@ -470,6 +470,10 @@ Target state ("open", "draft or returned") is checked by the service under lock,
   - 422 for invalid input or an invalid action–target combination.
 - `GET /initiatives/{id}` gains `interventions` (a new field only), filtered by the visibility rules.
 - `GET /portfolio` gains `interventions` on active initiatives: HR sees all; a manager sees their own and those on items involving their department.
+- **Phase 1 compatibility clarification (accepted by the user on 2026-12-23).** Each Portfolio finding item about one blocker or one handoff gains its id (`blocker_id` or `handoff_id`), so the Intervene button can name its target. The change is additive only:
+  - the id is a reference for the approved actions, not a permission: the backend still checks organization, initiative, target type and the actor's permission for that record;
+  - a manager receives ids only for items already in their Phase 1 scope, and no other department's task title, person or free text is added;
+  - aggregate items (return pairs, template steps, committed hours) get no id.
 
 **Seed (P2-D13).** Organization C gains one HR note on Client Alpha's twice-returned handoff, and one escalation of the courier rollout blocker by the Warehouse Operations manager. Both are written through the service. Phase 1 finding tests stay unchanged.
 

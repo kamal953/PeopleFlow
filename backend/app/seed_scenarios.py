@@ -25,6 +25,12 @@ Planted problems, each with a known cause (tests assert the findings match):
     S5 Improve dispatch SLA reporting    (fulfilment)   no delay; one blocker resolved
                                          in 5 hours                       -> on track
 
+Phase 2 interventions (claude.md B5, P2-D13), written through
+services/interventions.py: an HR note on S1's twice-returned handoff (1 day
+ago) and an escalation of S3's blocker by the Warehouse Operations manager
+(2 days ago, recorded for the Integration manager). Interventions change no
+finding.
+
 S3 and S4 wait on the same department (Integration). Committed hours come only
 from participation rows: one accepted participation per department per
 initiative, each for a person with an assigned task there. The Integration
@@ -39,7 +45,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.auth import hash_password
+from app.auth import CurrentUser, hash_password
 from app.models import (
     Blocker,
     Department,
@@ -58,6 +64,8 @@ from app.models import (
     TemplateVersion,
     User,
 )
+from app.schemas.interventions import InterventionCreate
+from app.services import interventions
 
 ORG_C_DOMAIN = "org-c.example"
 ORG_C_SKILLS = ["Stakeholder communication", "Cross-team coordination", "API integration", "Training delivery"]
@@ -436,5 +444,25 @@ def seed_scenarios(session: Session) -> dict[str, int]:
                 resolver_department_id=dept[b.resolver].id, description=b.description,
                 resolved_at=resolved, resolution_note=b.resolution_note, created_at=created))
             ids[f"blocker_{spec.key}_{b.step}_c"] = blocker.id
+
+    # Phase 2: two interventions, through the only service that writes them.
+    def actor(user_key: str, role: str, department: str | None) -> CurrentUser:
+        user = session.get(User, ids[user_key])
+        return CurrentUser(id=user.id, org_id=org.id, role=role, name=user.name,
+                           department_id=dept[department].id if department else None)
+
+    ids["intervention_s1_note_c"] = interventions.record(
+        session, actor("hr_c", "hr", None), ids["initiative_s1_c"],
+        InterventionCreate(action="note", handoff_id=ids["handoff_s1_2_3_c"],
+                           note="Asked Implementation and Integration to agree a configuration "
+                                "checklist before the next submission."),
+        created_at=now - timedelta(days=1),
+    ).intervention_id
+    ids["intervention_s3_escalation_c"] = interventions.record(
+        session, actor("warehouseops_manager_c", "manager", WHO), ids["initiative_s3_c"],
+        InterventionCreate(action="escalate", blocker_id=ids["blocker_s3_3_c"],
+                           note="The live-order test has been waiting on this blocker for several days."),
+        created_at=now - timedelta(days=2),
+    ).intervention_id
 
     return ids

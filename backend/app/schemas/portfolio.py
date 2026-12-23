@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.common import DepartmentRef, InitiativeRef, PersonRef
+from app.schemas.interventions import HrIntervention, ManagerIntervention
 
 SAMPLE_DATA = "Sample data"
 
@@ -45,6 +46,7 @@ class CommittedHours(BaseModel):
 # ---------------------------------------------------------------- HR view
 
 class WaitingBlocker(BaseModel):
+    blocker_id: int  # Phase 2: the target for an intervention
     initiative: InitiativeRef
     task: TaskTitleRef
     task_department: DepartmentRef
@@ -75,6 +77,7 @@ class ReturnPair(BaseModel):
 
 
 class OverdueHandoff(BaseModel):
+    handoff_id: int  # Phase 2: the target for an intervention
     initiative: InitiativeRef
     giver_department: DepartmentRef
     giver_task: TaskTitleRef
@@ -123,6 +126,7 @@ class HrPortfolio(BaseModel):
     overdue_handoffs: list[OverdueHandoff]
     template_steps: list[TemplateStepsFinding]
     committed_hours: list[CommittedHours]
+    interventions: list[HrIntervention]  # Phase 2 (claude.md B5)
 
 
 # ---------------------------------------------------------------- manager view
@@ -139,6 +143,7 @@ class WaitingOnYou(BaseModel):
     """A blocker your department resolves on another department's task. The
     task title is not part of this model."""
 
+    blocker_id: int  # Phase 2: the target for an intervention
     initiative: InitiativeRef
     task_department: DepartmentRef
     task_status: str
@@ -148,6 +153,7 @@ class WaitingOnYou(BaseModel):
 class YourTaskWaiting(BaseModel):
     """An open blocker on one of your department's tasks."""
 
+    blocker_id: int  # Phase 2: the target for an intervention
     initiative: InitiativeRef
     task: TaskTitleRef
     task_status: str
@@ -168,6 +174,7 @@ class ManagerReturnPair(BaseModel):
 class ManagerOverdueHandoff(BaseModel):
     """Your side in full; the other side is its department's name only."""
 
+    handoff_id: int  # Phase 2: the target for an intervention
     initiative: InitiativeRef
     side: Literal["giver", "receiver"]
     your_task: TaskTitleRef
@@ -186,6 +193,7 @@ class ManagerPortfolio(BaseModel):
     return_pairs: list[ManagerReturnPair]
     overdue_handoffs: list[ManagerOverdueHandoff]
     committed_hours: list[CommittedHours]  # direct reports only
+    interventions: list[ManagerIntervention]  # Phase 2: own, plus others in scope
 
 
 Portfolio = Annotated[HrPortfolio | ManagerPortfolio, Field(discriminator="view")]

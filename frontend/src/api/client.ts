@@ -212,6 +212,7 @@ export type DepartmentWaiting = {
   initiatives: number;
   shared: boolean;
   blockers: {
+    blocker_id: number;
     initiative: InitiativeRef;
     task: TaskBrief;
     task_department: DepartmentRef;
@@ -227,6 +228,7 @@ export type ReturnPairCounts = {
   handoffs_unaccepted: number;
 };
 export type PortfolioOverdueHandoff = {
+  handoff_id: number;
   initiative: InitiativeRef;
   giver_department: DepartmentRef;
   giver_task: TaskBrief;
@@ -258,14 +260,16 @@ export type HrPortfolio = {
   overdue_handoffs: PortfolioOverdueHandoff[];
   template_steps: TemplateStepsFinding[];
   committed_hours: CommittedHours[];
+  interventions: HrIntervention[];
 };
 export type ManagerPortfolio = {
   label: "Sample data";
   view: "manager";
   department: DepartmentRef | null;
   waiting_on_you_summary: { open_blockers: number; initiatives: number; shared: boolean };
-  waiting_on_you: { initiative: InitiativeRef; task_department: DepartmentRef; task_status: string; days_open: number }[];
+  waiting_on_you: { blocker_id: number; initiative: InitiativeRef; task_department: DepartmentRef; task_status: string; days_open: number }[];
   your_tasks_waiting: {
+    blocker_id: number;
     initiative: InitiativeRef;
     task: TaskBrief;
     task_status: string;
@@ -274,6 +278,7 @@ export type ManagerPortfolio = {
   }[];
   return_pairs: ReturnPairCounts[];
   overdue_handoffs: {
+    handoff_id: number;
     initiative: InitiativeRef;
     side: "giver" | "receiver";
     your_task: TaskBrief;
@@ -282,8 +287,98 @@ export type ManagerPortfolio = {
     successor_overdue: boolean;
   }[];
   committed_hours: CommittedHours[];
+  interventions: ManagerIntervention[];
 };
 export type Portfolio = HrPortfolio | ManagerPortfolio;
+
+// Phase 2 interventions. Outcomes are computed by the server from recorded
+// transitions on every request; `days` is whole days, rounded down.
+export type InterventionAction = "note" | "escalate" | "edit_handoff";
+export type InterventionOutcome = {
+  status: "open" | "resolved" | "unaccepted" | "accepted";
+  days: number;
+  overdue: boolean | null;
+};
+type InterventionBase = {
+  id: number;
+  action: InterventionAction;
+  handoff_id: number | null;
+  blocker_id: number | null;
+  created_at: string;
+  outcome: InterventionOutcome;
+};
+/** HR, the owner and the author get "full"; other readers get "limited" (no note, author or previous values). */
+export type InitiativeIntervention =
+  | (InterventionBase & { detail: "limited" })
+  | (InterventionBase & {
+      detail: "full";
+      actor: PersonRef;
+      actor_label: string;
+      note: string | null;
+      previous_criteria: string | null;
+      previous_due_date: string | null;
+    });
+export type HrIntervention = {
+  id: number;
+  action: InterventionAction;
+  created_at: string;
+  initiative: InitiativeRef;
+  target: {
+    kind: "blocker" | "handoff";
+    id: number;
+    task: TaskBrief | null;
+    task_department: DepartmentRef | null;
+    resolver_department: DepartmentRef | null;
+    giver_department: DepartmentRef | null;
+    giver_task: TaskBrief | null;
+    receiver_department: DepartmentRef | null;
+    receiver_task: TaskBrief | null;
+  };
+  actor: PersonRef;
+  actor_label: string;
+  note: string | null;
+  previous_criteria: string | null;
+  previous_due_date: string | null;
+  outcome: InterventionOutcome;
+};
+type ManagerInterventionBase = {
+  id: number;
+  action: InterventionAction;
+  created_at: string;
+  initiative: InitiativeRef;
+  /** Department names, and the title of your own department's task only. */
+  target: {
+    kind: "blocker" | "handoff";
+    id: number;
+    task_department: DepartmentRef | null;
+    resolver_department: DepartmentRef | null;
+    giver_department: DepartmentRef | null;
+    receiver_department: DepartmentRef | null;
+    your_task: TaskBrief | null;
+  };
+  actor_label: string;
+  outcome: InterventionOutcome;
+};
+/** "own": your interventions, in full. "other": no note and no name. */
+export type ManagerIntervention =
+  | (ManagerInterventionBase & {
+      detail: "own";
+      note: string | null;
+      previous_criteria: string | null;
+      previous_due_date: string | null;
+    })
+  | (ManagerInterventionBase & { detail: "other" });
+export type NewIntervention = {
+  action: "note" | "escalate";
+  blocker_id?: number;
+  handoff_id?: number;
+  note: string;
+};
+/** recipient_user_ids and recipients come with escalations only. Nothing here means delivered. */
+export type CreatedIntervention = InitiativeIntervention & {
+  recipient_user_ids?: number[];
+  recipients?: "managers" | "none";
+};
 
 export type NewParticipation = { user_id: number; role_title: string; hours_per_week: number };
 export type HandoffAction = "submit" | "accept" | "return";
@@ -331,6 +426,7 @@ export type InitiativeDetail = InitiativeSummary & {
   /** Null, and no planned links, for initiatives created without a template. */
   template: { name: string; version: number } | null;
   planned_links: PlannedLink[];
+  interventions: InitiativeIntervention[];
 };
 export type NewTask = {
   title: string;
@@ -529,4 +625,6 @@ export const api = {
   getDashboard: () => request<HrDashboard>("GET", "/dashboard/hr"),
   getReport: (initiativeId: number) => request<InitiativeReport>("GET", `/initiatives/${initiativeId}/report`),
   getPortfolio: () => request<Portfolio>("GET", "/portfolio"),
+  createIntervention: (initiativeId: number, body: NewIntervention, key: string) =>
+    mutate<CreatedIntervention>("POST", `/initiatives/${initiativeId}/interventions`, body, key),
 };

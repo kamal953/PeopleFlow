@@ -2,14 +2,18 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   api,
   type CommittedHours,
+  type HrIntervention,
   type HrPortfolio,
   type InitiativeRef,
+  type InterventionAction,
+  type ManagerIntervention,
   type ManagerPortfolio,
   type Portfolio,
   type ReturnPairCounts,
   type TemplateStepRef,
   type TemplateStepsFinding,
 } from "../api/client";
+import { ACTION_LABEL, InterveneButton, OutcomeLine, when } from "../components/Interventions";
 import SampleDataBadge from "../components/SampleDataBadge";
 import StatusBadge from "../components/StatusBadge";
 import { Chip, Empty, LoadError, Loading, PageHeader, Section, ui } from "../components/ui";
@@ -20,6 +24,7 @@ import { Chip, Empty, LoadError, Loading, PageHeader, Section, ui } from "../com
 
 type Props = { onOpenInitiative: (initiativeId: number) => void };
 type Linker = (initiative: InitiativeRef) => ReactNode;
+type Reload = () => Promise<void>;
 
 const COMMITTED_HOURS_NOTE =
   "Sum of the hours a week recorded on each person's accepted participations in active initiatives, sorted by name. It records commitments; it does not measure availability or workload.";
@@ -185,7 +190,110 @@ function TemplateFinding({ finding, link }: { finding: TemplateStepsFinding; lin
   );
 }
 
-function HrView({ p, link }: { p: HrPortfolio; link: Linker }) {
+function TargetText({ children }: { children: ReactNode }) {
+  return <p className="text-slate-800">{children}</p>;
+}
+
+function InterventionMeta({ action, createdAt, by }: { action: InterventionAction; createdAt: string; by: string }) {
+  return (
+    <p className="text-xs text-slate-500">
+      {ACTION_LABEL[action]} · {when(createdAt)} · by {by}
+    </p>
+  );
+}
+
+const INTERVENTIONS_NOTE =
+  "Recorded actions on open blockers and unaccepted handoffs in active initiatives. Each outcome is calculated from the records and says what happened after the intervention, not what caused it.";
+
+function HrInterventions({ rows, link }: { rows: HrIntervention[]; link: Linker }) {
+  return (
+    <Section title="Interventions" count={rows.length}>
+      <Note>{INTERVENTIONS_NOTE}</Note>
+      {rows.length === 0 ? (
+        <Empty>No interventions recorded in active initiatives.</Empty>
+      ) : (
+        <ul className={`${ui.card} divide-y divide-slate-100`}>
+          {rows.map((i) => (
+            <li key={i.id} className="space-y-1 p-4 text-sm">
+              <div>{link(i.initiative)}</div>
+              <TargetText>
+                {i.target.kind === "blocker" ? (
+                  <>
+                    Blocker on <span className="text-slate-500">{i.target.task_department?.name}:</span>{" "}
+                    {i.target.task?.title} · resolver {i.target.resolver_department?.name}
+                  </>
+                ) : (
+                  <>
+                    Handoff <span className="text-slate-500">{i.target.giver_department?.name}:</span>{" "}
+                    {i.target.giver_task?.title} → <span className="text-slate-500">{i.target.receiver_department?.name}:</span>{" "}
+                    {i.target.receiver_task?.title}
+                  </>
+                )}
+              </TargetText>
+              <InterventionMeta action={i.action} createdAt={i.created_at} by={`${i.actor.name} (${i.actor_label})`} />
+              {i.note && <p className="text-slate-700">{i.note}</p>}
+              {i.previous_criteria !== null && (
+                <p className="text-xs text-slate-500">
+                  Previously: due {i.previous_due_date}; criteria “{i.previous_criteria}”
+                </p>
+              )}
+              <OutcomeLine outcome={i.outcome} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function ManagerInterventions({ rows, link }: { rows: ManagerIntervention[]; link: Linker }) {
+  return (
+    <Section title="Interventions" count={rows.length}>
+      <Note>
+        Your own interventions in full, and others on items that involve your department, shown with the author's role
+        only. {INTERVENTIONS_NOTE}
+      </Note>
+      {rows.length === 0 ? (
+        <Empty>No interventions recorded on items that involve your department.</Empty>
+      ) : (
+        <ul className={`${ui.card} divide-y divide-slate-100`}>
+          {rows.map((i) => (
+            <li key={i.id} className="space-y-1 p-4 text-sm">
+              <div>{link(i.initiative)}</div>
+              <TargetText>
+                {i.target.kind === "blocker" ? (
+                  <>
+                    Blocker on {i.target.your_task ? i.target.your_task.title : `a ${i.target.task_department?.name} task`} ·
+                    resolver {i.target.resolver_department?.name}
+                  </>
+                ) : (
+                  <>
+                    Handoff {i.target.giver_department?.name} → {i.target.receiver_department?.name}
+                    {i.target.your_task && <> · your task: {i.target.your_task.title}</>}
+                  </>
+                )}
+              </TargetText>
+              <InterventionMeta
+                action={i.action}
+                createdAt={i.created_at}
+                by={i.detail === "own" ? "you" : i.actor_label}
+              />
+              {i.detail === "own" && i.note && <p className="text-slate-700">{i.note}</p>}
+              {i.detail === "own" && i.previous_criteria !== null && (
+                <p className="text-xs text-slate-500">
+                  Previously: due {i.previous_due_date}; criteria “{i.previous_criteria}”
+                </p>
+              )}
+              <OutcomeLine outcome={i.outcome} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function HrView({ p, link, reload }: { p: HrPortfolio; link: Linker; reload: Reload }) {
   return (
     <>
       <Section title="Waiting on a department" count={p.waiting_on_departments.length}>
@@ -207,8 +315,8 @@ function HrView({ p, link }: { p: HrPortfolio; link: Linker }) {
                   {plural(d.open_blockers, "open blocker")} from {plural(d.initiatives, "initiative")}
                 </p>
                 <ul className="divide-y divide-slate-100">
-                  {d.blockers.map((b, i) => (
-                    <li key={i} className="space-y-1 py-2 text-sm">
+                  {d.blockers.map((b) => (
+                    <li key={b.blocker_id} className="space-y-1 py-2 text-sm">
                       <div>{link(b.initiative)}</div>
                       <p className="text-slate-800">{b.task.title}</p>
                       <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -216,6 +324,12 @@ function HrView({ p, link }: { p: HrPortfolio; link: Linker }) {
                         <StatusBadge status={b.task_status} />
                         <span>{blockerAge(b.days_open)}</span>
                       </p>
+                      <InterveneButton
+                        initiativeId={b.initiative.id}
+                        target={{ kind: "blocker", id: b.blocker_id }}
+                        canEscalate
+                        onDone={reload}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -257,7 +371,7 @@ function HrView({ p, link }: { p: HrPortfolio; link: Linker }) {
         ) : (
           <ul className={`${ui.card} divide-y divide-slate-100`}>
             {p.overdue_handoffs.map((h) => (
-              <li key={`${h.giver_task.id}-${h.receiver_task.id}`} className="space-y-1 p-4 text-sm">
+              <li key={h.handoff_id} className="space-y-1 p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {link(h.initiative)}
                   <span className="text-xs text-slate-500">{plural(h.days_overdue, "day")} overdue</span>
@@ -270,6 +384,12 @@ function HrView({ p, link }: { p: HrPortfolio; link: Linker }) {
                 <p className="text-xs text-slate-500">
                   The receiving task is {h.successor_overdue ? "also overdue" : "not overdue"}.
                 </p>
+                <InterveneButton
+                  initiativeId={h.initiative.id}
+                  target={{ kind: "handoff", id: h.handoff_id }}
+                  canEscalate={false}
+                  onDone={reload}
+                />
               </li>
             ))}
           </ul>
@@ -285,6 +405,8 @@ function HrView({ p, link }: { p: HrPortfolio; link: Linker }) {
         )}
       </Section>
 
+      <HrInterventions rows={p.interventions} link={link} />
+
       <CommittedHoursSection
         rows={p.committed_hours}
         note={COMMITTED_HOURS_NOTE}
@@ -295,7 +417,7 @@ function HrView({ p, link }: { p: HrPortfolio; link: Linker }) {
   );
 }
 
-function ManagerView({ p, link }: { p: ManagerPortfolio; link: Linker }) {
+function ManagerView({ p, link, reload }: { p: ManagerPortfolio; link: Linker; reload: Reload }) {
   const dept = p.department?.name ?? "Your department";
   const summary = p.waiting_on_you_summary;
   return (
@@ -311,14 +433,20 @@ function ManagerView({ p, link }: { p: ManagerPortfolio; link: Linker }) {
           <>
             <p className="text-xs font-medium text-slate-600">On other departments' tasks (their task titles are not shown)</p>
             <ul className={`${ui.card} divide-y divide-slate-100`}>
-              {p.waiting_on_you.map((w, i) => (
-                <li key={i} className="space-y-1 p-4 text-sm">
+              {p.waiting_on_you.map((w) => (
+                <li key={w.blocker_id} className="space-y-1 p-4 text-sm">
                   <div>{link(w.initiative)}</div>
                   <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span>{w.task_department.name} task</span>
                     <StatusBadge status={w.task_status} />
                     <span>{blockerAge(w.days_open)}</span>
                   </p>
+                  <InterveneButton
+                    initiativeId={w.initiative.id}
+                    target={{ kind: "blocker", id: w.blocker_id }}
+                    canEscalate={false}
+                    onDone={reload}
+                  />
                 </li>
               ))}
             </ul>
@@ -331,8 +459,8 @@ function ManagerView({ p, link }: { p: ManagerPortfolio; link: Linker }) {
           <Empty>No open blocker on your department's tasks.</Empty>
         ) : (
           <ul className={`${ui.card} divide-y divide-slate-100`}>
-            {p.your_tasks_waiting.map((y, i) => (
-              <li key={i} className="space-y-1 p-4 text-sm">
+            {p.your_tasks_waiting.map((y) => (
+              <li key={y.blocker_id} className="space-y-1 p-4 text-sm">
                 <div>{link(y.initiative)}</div>
                 <p className="text-slate-800">{y.task.title}</p>
                 <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -340,6 +468,12 @@ function ManagerView({ p, link }: { p: ManagerPortfolio; link: Linker }) {
                   <span>Resolver: {y.resolver_department.name}</span>
                   <span>{blockerAge(y.days_open)}</span>
                 </p>
+                <InterveneButton
+                  initiativeId={y.initiative.id}
+                  target={{ kind: "blocker", id: y.blocker_id }}
+                  canEscalate={y.resolver_department.id !== p.department?.id}
+                  onDone={reload}
+                />
               </li>
             ))}
           </ul>
@@ -368,8 +502,8 @@ function ManagerView({ p, link }: { p: ManagerPortfolio; link: Linker }) {
           <Empty>No overdue handoffs for your department.</Empty>
         ) : (
           <ul className={`${ui.card} divide-y divide-slate-100`}>
-            {p.overdue_handoffs.map((h, i) => (
-              <li key={i} className="space-y-1 p-4 text-sm">
+            {p.overdue_handoffs.map((h) => (
+              <li key={h.handoff_id} className="space-y-1 p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {link(h.initiative)}
                   <span className="text-xs text-slate-500">{plural(h.days_overdue, "day")} overdue</span>
@@ -389,11 +523,19 @@ function ManagerView({ p, link }: { p: ManagerPortfolio; link: Linker }) {
                   The receiving task ({h.side === "giver" ? h.other_department.name : "yours"}) is{" "}
                   {h.successor_overdue ? "also overdue" : "not overdue"}.
                 </p>
+                <InterveneButton
+                  initiativeId={h.initiative.id}
+                  target={{ kind: "handoff", id: h.handoff_id }}
+                  canEscalate={false}
+                  onDone={reload}
+                />
               </li>
             ))}
           </ul>
         )}
       </Section>
+
+      <ManagerInterventions rows={p.interventions} link={link} />
 
       <CommittedHoursSection
         rows={p.committed_hours}
@@ -457,8 +599,8 @@ export default function PortfolioPage({ onOpenInitiative }: Props) {
       />
       {error && <LoadError message={error} onRetry={() => void load()} />}
       {!data && !error && <Loading />}
-      {p?.view === "hr" && <HrView p={p} link={link} />}
-      {p?.view === "manager" && <ManagerView p={p} link={link} />}
+      {p?.view === "hr" && <HrView p={p} link={link} reload={load} />}
+      {p?.view === "manager" && <ManagerView p={p} link={link} reload={load} />}
     </div>
   );
 }

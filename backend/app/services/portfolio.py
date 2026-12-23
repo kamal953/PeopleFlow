@@ -65,7 +65,7 @@ from app.schemas.portfolio import (
     YourTaskWaiting,
 )
 from app.schemas.tasks import TaskOut
-from app.services import blockers, handoffs, health, tasks
+from app.services import blockers, handoffs, health, interventions, tasks
 from app.services.errors import Forbidden
 
 REPEATED_RETURN_EVENTS = 2  # D7
@@ -176,6 +176,7 @@ def _hr_portfolio(session: Session, org_id: int, today: date) -> HrPortfolio:
                 shared=len(initiatives) >= SHARED_INITIATIVES,
                 blockers=[
                     WaitingBlocker(
+                        blocker_id=b.id,
                         initiative=b.initiative,
                         task=TaskTitleRef(id=b.task.id, title=b.task.title),
                         task_department=dept_of[b.task.id],
@@ -190,6 +191,7 @@ def _hr_portfolio(session: Session, org_id: int, today: date) -> HrPortfolio:
 
     overdue = [
         OverdueHandoff(
+            handoff_id=h.id,
             initiative=h.initiative,
             giver_department=dept_of[h.giver_task.id],
             giver_task=TaskTitleRef(id=h.giver_task.id, title=h.giver_task.title),
@@ -219,6 +221,7 @@ def _hr_portfolio(session: Session, org_id: int, today: date) -> HrPortfolio:
         overdue_handoffs=overdue,
         template_steps=_template_steps(session, org_id, task_of, handoff_list, today),
         committed_hours=_committed_hours(session, org_id),
+        interventions=interventions.for_hr_portfolio(session, org_id, today),
     )
 
 
@@ -358,6 +361,7 @@ def _manager_portfolio(session: Session, user: CurrentUser, today: date) -> Mana
     org_id, dept_id = user.org_id, user.department_id
     department = None
     handoff_list: list[HandoffOut] = []
+    scope: _Scope | None = None
     open_blockers: list[BlockerOut] = []
     if dept_id is not None:
         row = session.execute(
@@ -381,6 +385,7 @@ def _manager_portfolio(session: Session, user: CurrentUser, today: date) -> Mana
         if dept_of[b.task.id].id == dept_id:
             your_tasks.append(
                 YourTaskWaiting(
+                    blocker_id=b.id,
                     initiative=b.initiative,
                     task=TaskTitleRef(id=b.task.id, title=b.task.title),
                     task_status=b.task.status,
@@ -391,6 +396,7 @@ def _manager_portfolio(session: Session, user: CurrentUser, today: date) -> Mana
         else:  # the department resolves it: no task title
             waiting_on_you.append(
                 WaitingOnYou(
+                    blocker_id=b.id,
                     initiative=b.initiative,
                     task_department=dept_of[b.task.id],
                     task_status=b.task.status,
@@ -412,6 +418,7 @@ def _manager_portfolio(session: Session, user: CurrentUser, today: date) -> Mana
             side, own, other = "receiver", h.receiver_task, giver
         overdue.append(
             ManagerOverdueHandoff(
+                handoff_id=h.id,
                 initiative=h.initiative,
                 side=side,
                 your_task=TaskTitleRef(id=own.id, title=own.title),
@@ -443,4 +450,11 @@ def _manager_portfolio(session: Session, user: CurrentUser, today: date) -> Mana
         ],
         overdue_handoffs=overdue,
         committed_hours=_committed_hours(session, org_id, User.manager_id == user.id),
+        # Phase 2: own interventions, plus others on items in the same scope.
+        interventions=interventions.for_manager_portfolio(
+            session, user,
+            scope.handoffs if scope is not None else None,
+            scope.blockers if scope is not None else None,
+            today,
+        ),
     )

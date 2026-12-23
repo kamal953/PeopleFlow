@@ -40,6 +40,7 @@ from app.services import (
     dependencies,
     handoffs,
     health,
+    interventions,
     participations,
     tasks,
     templates,
@@ -244,4 +245,5 @@ def get_initiative_detail(
         health=health.compute_health(task_list, handoff_list, blocker_list, today or date.today()),
         template=templates.template_ref(session, org_id, initiative.template_version_id),
         planned_links=templates.planned_links(session, org_id, initiative, task_list, dependency_links),
+        interventions=interventions.for_initiative(session, user, initiative, today),
     )

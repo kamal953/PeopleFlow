@@ -66,9 +66,11 @@ def test_hr_findings_match_the_planted_scenarios(call_c, sc):
         "department": dept(sc, "integration"),
         "open_blockers": 2, "initiatives": 2, "shared": True,
         "blockers": [
-            {"initiative": initiative(sc, "s3"), "task": {"id": sc["task_s3_3_c"], "title": "Test on live orders"},
+            {"blocker_id": sc["blocker_s3_3_c"],
+             "initiative": initiative(sc, "s3"), "task": {"id": sc["task_s3_3_c"], "title": "Test on live orders"},
              "task_department": dept(sc, "warehouseops"), "task_status": "blocked", "days_open": 4},
-            {"initiative": initiative(sc, "s4"), "task": {"id": sc["task_s4_5_c"], "title": "Prepare go-live training"},
+            {"blocker_id": sc["blocker_s4_5_c"],
+             "initiative": initiative(sc, "s4"), "task": {"id": sc["task_s4_5_c"], "title": "Prepare go-live training"},
              "task_department": dept(sc, "training"), "task_status": "blocked", "days_open": 3},
         ],
     }]
@@ -79,6 +81,7 @@ def test_hr_findings_match_the_planted_scenarios(call_c, sc):
     }]
     # The only overdue handoff is the marketplace rollout's, and its successor is overdue too.
     assert p["overdue_handoffs"] == [{
+        "handoff_id": sc["handoff_s2_2_3_c"],
         "initiative": initiative(sc, "s2"),
         "giver_department": dept(sc, "integration"),
         "giver_task": {"id": sc["task_s2_2_c"], "title": "Build order and label sync"},
@@ -172,9 +175,9 @@ def test_integration_manager_sees_integration_items(call_c, sc):
     assert p["waiting_on_you_summary"] == {"open_blockers": 2, "initiatives": 2, "shared": True}
     # The department only resolves these blockers: no task titles.
     assert p["waiting_on_you"] == [
-        {"initiative": initiative(sc, "s3"), "task_department": dept(sc, "warehouseops"),
+        {"blocker_id": sc["blocker_s3_3_c"], "initiative": initiative(sc, "s3"), "task_department": dept(sc, "warehouseops"),
          "task_status": "blocked", "days_open": 4},
-        {"initiative": initiative(sc, "s4"), "task_department": dept(sc, "training"),
+        {"blocker_id": sc["blocker_s4_5_c"], "initiative": initiative(sc, "s4"), "task_department": dept(sc, "training"),
          "task_status": "blocked", "days_open": 3},
     ]
     assert p["your_tasks_waiting"] == []
@@ -183,7 +186,7 @@ def test_integration_manager_sees_integration_items(call_c, sc):
         "return_events": 2, "handoffs_returned": 1, "handoffs_unaccepted": 1,
     }]
     assert p["overdue_handoffs"] == [{
-        "initiative": initiative(sc, "s2"), "side": "giver",
+        "handoff_id": sc["handoff_s2_2_3_c"], "initiative": initiative(sc, "s2"), "side": "giver",
         "your_task": {"id": sc["task_s2_2_c"], "title": "Build order and label sync"},
         "other_department": dept(sc, "warehouseops"), "days_overdue": 5, "successor_overdue": True,
     }]
@@ -194,13 +197,14 @@ def test_integration_manager_sees_integration_items(call_c, sc):
 def test_a_department_sees_its_own_task_titles_only(call_c, sc):
     p = portfolio(call_c, "warehouseops_manager_c")
     assert p["your_tasks_waiting"] == [{
+        "blocker_id": sc["blocker_s3_3_c"],
         "initiative": initiative(sc, "s3"), "task": {"id": sc["task_s3_3_c"], "title": "Test on live orders"},
         "task_status": "blocked", "resolver_department": dept(sc, "integration"), "days_open": 4,
     }]
     assert p["waiting_on_you"] == []
     assert p["waiting_on_you_summary"] == {"open_blockers": 0, "initiatives": 0, "shared": False}
     assert p["overdue_handoffs"] == [{
-        "initiative": initiative(sc, "s2"), "side": "receiver",
+        "handoff_id": sc["handoff_s2_2_3_c"], "initiative": initiative(sc, "s2"), "side": "receiver",
         "your_task": {"id": sc["task_s2_3_c"], "title": "Test on live orders"},
         "other_department": dept(sc, "integration"), "days_overdue": 5, "successor_overdue": True,
     }]

@@ -7,6 +7,7 @@ from app.schemas.blockers import BlockerOut
 from app.schemas.common import BodyId, DepartmentRef, PersonRef
 from app.schemas.dependencies import DependencyLink
 from app.schemas.handoffs import HandoffOut
+from app.schemas.interventions import InitiativeIntervention
 from app.schemas.participations import ParticipationOut
 from app.schemas.tasks import TaskOut
 from app.schemas.templates import InitiativeTemplateRef, PlannedLink
@@ -72,3 +73,5 @@ class InitiativeDetail(BaseModel):
     # Phase 1: null and empty for initiatives created without a template.
     template: InitiativeTemplateRef | None
     planned_links: list[PlannedLink]
+    # Phase 2: filtered per viewer (claude.md B5, P2-D10); computed outcomes.
+    interventions: list[InitiativeIntervention]
