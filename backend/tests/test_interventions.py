@@ -1,4 +1,4 @@
-"""Phase 2, slice 2a: interventions (note, escalate), the log-only notifier and
+"""Phase 2: interventions (note, escalate, edit_handoff), the log-only notifier and
 computed outcomes (claude.md B5). Real PostgreSQL, Organization C scenarios.
 
 Scenario facts used here (app/seed_scenarios.py):
@@ -158,7 +158,7 @@ def test_invalid_requests_give_422(intervene, sc):
         {"action": "note", "blocker_id": b, "note": "   "},
         {"action": "note", "blocker_id": b},
         {"action": "escalate", "handoff_id": sc["handoff_s1_2_3_c"], "note": "escalating a handoff"},
-        {"action": "edit_handoff", "handoff_id": sc["handoff_s1_2_3_c"], "note": "slice 2b"},
+        {"action": "edit_handoff", "handoff_id": sc["handoff_s1_2_3_c"], "note": "no field to change"},
         {"action": "note", "blocker_id": b, "note": "x", "surprise": 1},
     ):
         assert intervene(HR, s4, body).status_code == 422, body
@@ -573,3 +573,305 @@ def test_interventions_change_no_finding_health_or_metric(call_c, intervene, sc,
     db.commit()
     without = _findings(call_c, sc)
     assert with_seeded == with_more == without
+
+
+# ---------------------------------------------------------------- edit_handoff (slice 2b)
+#
+# Targets (Organization C seed): S1 handoff 2->3 is returned (owner Kofi, giver
+# Ishita, receiver Vikram, giver task in progress); S1 handoff 2->5 is a draft;
+# S2 handoff 2->3 is submitted (owner Lena); S1 handoff 1->2 is accepted.
+
+RETURNED, DRAFT, SUBMITTED, ACCEPTED = "handoff_s1_2_3_c", "handoff_s1_2_5_c", "handoff_s2_2_3_c", "handoff_s1_1_2_c"
+ISHITA_GIVER, VIKRAM_RECEIVER = ISHITA, VIKRAM
+
+
+def handoff_state(db, handoff_id):
+    db.expire_all()
+    return db.execute(text("SELECT status, criteria, due_date FROM handoffs WHERE id = :id"),
+                      {"id": handoff_id}).one()
+
+
+def event_count(db, handoff_id):
+    return db.execute(text("SELECT count(*) FROM handoff_events WHERE handoff_id = :id"),
+                      {"id": handoff_id}).scalar_one()
+
+
+def edit(intervene, user, initiative_key, handoff_id, key="random", **fields):
+    body = {"action": "edit_handoff", "handoff_id": handoff_id}
+    body.update({k: (v.isoformat() if isinstance(v, date) else v) for k, v in fields.items()})
+    return intervene(user, initiative_key, body, key=key)
+
+
+def test_owner_edits_criteria_only_and_both_previous_values_are_stored(intervene, sc, db):
+    h = sc[RETURNED]
+    before, events = handoff_state(db, h), event_count(db, h)
+    r = edit(intervene, KOFI, "initiative_s1_c", h, criteria="  Configuration checklist signed off.  ")
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert (body["action"], body["actor_label"], body["note"]) == ("edit_handoff", "Owner", None)
+    assert body["previous_criteria"] == before.criteria
+    assert body["previous_due_date"] == before.due_date.isoformat()  # unchanged field, stored anyway
+    after = handoff_state(db, h)
+    assert (after.status, after.criteria, after.due_date) == ("returned", "Configuration checklist signed off.",
+                                                              before.due_date)
+    assert event_count(db, h) == events  # handoff_events is untouched
+
+
+def test_owner_edits_the_due_date_of_a_draft_with_a_note(intervene, sc, db):
+    h = sc[DRAFT]
+    before = handoff_state(db, h)
+    new_due = date.today() + timedelta(days=10)
+    r = edit(intervene, KOFI, "initiative_s1_c", h, due_date=new_due, note="Training starts later.")
+    assert r.status_code == 201, r.text
+    assert (r.json()["previous_criteria"], r.json()["previous_due_date"]) == (before.criteria,
+                                                                             before.due_date.isoformat())
+    assert r.json()["note"] == "Training starts later."
+    after = handoff_state(db, h)
+    assert (after.status, after.criteria, after.due_date) == ("draft", before.criteria, new_due)
+    # Today is allowed; the past is not (below).
+    assert edit(intervene, KOFI, "initiative_s1_c", h, due_date=date.today()).status_code == 201
+
+
+def test_only_the_initiative_owner_may_edit(intervene, sc, db):
+    h = sc[RETURNED]
+    for user in (HR, LENA, ISHITA_GIVER, VIKRAM_RECEIVER, TOMAS):
+        r = edit(intervene, user, "initiative_s1_c", h, criteria="Changed by someone else")
+        assert r.status_code == 403, (user, r.text)
+    assert handoff_state(db, h).criteria != "Changed by someone else"
+    assert count_interventions(db, action="edit_handoff") == 0
+    assert edit(intervene, KOFI, "initiative_s1_c", h, criteria="Owner's change").status_code == 201
+
+
+def test_an_hr_user_who_owns_the_initiative_edits_as_owner(intervene, sc, db):
+    """Interpretation reported to the user: B5's contract table names the
+    initiative owner as the editor; the matrix's 403 for HR does not take that away."""
+    db.execute(text("UPDATE initiatives SET owner_id = :hr WHERE id = :id"),
+               {"hr": sc[HR], "id": sc["initiative_s1_c"]})
+    db.commit()
+    r = edit(intervene, HR, "initiative_s1_c", sc[RETURNED], criteria="HR owner's change")
+    assert r.status_code == 201, r.text
+    assert r.json()["actor_label"] == "Owner"
+
+
+@pytest.mark.parametrize("target, owner, initiative_key, word", [
+    (SUBMITTED, LENA, "initiative_s2_c", "submitted"),
+    (ACCEPTED, KOFI, "initiative_s1_c", "accepted"),
+])
+def test_edit_refused_unless_draft_or_returned(intervene, sc, db, target, owner, initiative_key, word):
+    h = sc[target]
+    before, events = handoff_state(db, h), event_count(db, h)
+    r = edit(intervene, owner, initiative_key, h, criteria="Too late", due_date=date.today() + timedelta(days=5))
+    assert r.status_code == 409 and word in r.json()["detail"], r.text
+    assert handoff_state(db, h) == before and event_count(db, h) == events
+    assert count_interventions(db, handoff_id=h) == 0
+
+
+def test_edit_refused_on_a_completed_initiative(intervene, sc, call_c, db):
+    r = call_c(NADIA, "PATCH", f"/initiatives/{sc['initiative_s3_c']}", {"action": "complete", "outcome_note": "Done"})
+    assert r.status_code == 200, r.text
+    h = sc["handoff_s3_3_4_c"]
+    before = handoff_state(db, h)
+    r = edit(intervene, NADIA, "initiative_s3_c", h, criteria="After completion")
+    assert r.status_code == 409, r.text
+    assert handoff_state(db, h) == before
+
+
+def test_edit_validation_gives_422_and_changes_nothing(intervene, sc, db):
+    h = sc[RETURNED]
+    before = handoff_state(db, h)
+    cases = [
+        {},                                                  # nothing to change
+        {"criteria": "   "},                                 # empty criteria
+        {"due_date": date.today() - timedelta(days=1)},      # past due date
+        {"criteria": before.criteria},                       # same value
+        {"criteria": before.criteria, "due_date": before.due_date},
+        {"due_date": "not-a-date"},
+        {"criteria": "x" * 2001},
+    ]
+    for fields in cases:
+        r = edit(intervene, KOFI, "initiative_s1_c", h, **fields)
+        assert r.status_code == 422, (fields, r.text)
+    # Invalid action-target combinations.
+    for body in (
+        {"action": "edit_handoff", "blocker_id": sc["blocker_s4_5_c"], "criteria": "x"},
+        {"action": "note", "handoff_id": h, "note": "x", "criteria": "x"},
+        {"action": "note", "handoff_id": h, "note": "x", "due_date": date.today().isoformat()},
+    ):
+        assert intervene(KOFI, "initiative_s1_c", body).status_code == 422, body
+    assert handoff_state(db, h) == before
+    assert count_interventions(db, action="edit_handoff") == 0
+
+
+def test_edit_missing_foreign_and_other_initiative_handoffs_give_the_same_404(intervene, sc, ids):
+    responses = [
+        edit(intervene, KOFI, "initiative_s1_c", 10**12, criteria="x"),
+        edit(intervene, KOFI, "initiative_s1_c", ids["handoff_sales_presales"], criteria="x"),
+        edit(intervene, KOFI, "initiative_s1_c", sc["handoff_s2_3_4_c"], criteria="x"),  # S2's draft, not S1's
+    ]
+    assert {r.status_code for r in responses} == {404}
+    assert len({r.text for r in responses}) == 1
+
+
+def test_edit_replay_and_reused_key(intervene, sc, db):
+    h, key = sc[RETURNED], uuid.uuid4().hex
+    first = edit(intervene, KOFI, "initiative_s1_c", h, key=key, criteria="Once")
+    second = edit(intervene, KOFI, "initiative_s1_c", h, key=key, criteria="Once")
+    assert first.status_code == second.status_code == 201
+    assert first.json() == second.json()
+    assert count_interventions(db, handoff_id=h, action="edit_handoff") == 1
+    other = edit(intervene, KOFI, "initiative_s1_c", h, key=key, criteria="A different body")
+    assert other.status_code == 422
+    assert handoff_state(db, h).criteria == "Once"
+
+
+def test_edit_waits_for_a_submit_in_progress_and_then_refuses(sc, db):
+    """The giver's resubmit holds V1's giver-task lock and commits first: the edit,
+    queued on the same lock, finds the handoff submitted and changes nothing."""
+    h = sc[RETURNED]
+    before = handoff_state(db, h)
+    lock, results = threading.Lock(), []
+    with SessionLocal() as submitting:
+        giver_task = submitting.execute(text(
+            "SELECT d.predecessor_task_id FROM handoffs h JOIN dependencies d ON d.id = h.dependency_id "
+            "WHERE h.id = :id"), {"id": h}).scalar_one()
+        submitting.execute(select(Task.id).where(Task.id == giver_task).with_for_update())
+        submitting.execute(text("UPDATE handoffs SET status = 'submitted' WHERE id = :id"), {"id": h})
+        body = {"action": "edit_handoff", "handoff_id": h, "criteria": "Late edit"}
+        thread = threading.Thread(target=_post_in_thread,
+                                  args=(sc, KOFI, "initiative_s1_c", body, None, results, lock))
+        thread.start()
+        time.sleep(1.0)  # the edit is now queued behind the giver-task lock
+        assert not results
+        submitting.commit()
+    thread.join()
+    assert results[0].status_code == 409 and "submitted" in results[0].json()["detail"]
+    after = handoff_state(db, h)
+    assert (after.status, after.criteria) == ("submitted", before.criteria)
+    assert count_interventions(db, action="edit_handoff") == 0
+
+
+def _submit_in_thread(sc, handoff_id, barrier, results, lock):
+    with TestClient(fastapi_app) as c:
+        headers = {"Authorization": f"Bearer {create_token(sc[ISHITA_GIVER], sc['org_c'])}",
+                   "Idempotency-Key": uuid.uuid4().hex}
+        barrier.wait()
+        r = c.post(f"/api/v1/handoffs/{handoff_id}/events", json={"action": "submit"}, headers=headers)
+        with lock:
+            results.append(("submit", r))
+
+
+def test_simultaneous_edit_and_submit_never_edit_a_submitted_handoff(sc, db):
+    """Whichever takes the giver-task lock first wins its turn. Submit first: the
+    edit gets 409. Edit first: the edit applies to the returned handoff and the
+    submit then proceeds on the edited handoff, as V1 allows. Never an edit
+    applied to a submitted handoff, and never a lost edit."""
+    h = sc[RETURNED]
+    before = handoff_state(db, h)
+    barrier, lock, results = threading.Barrier(2), threading.Lock(), []
+    body = {"action": "edit_handoff", "handoff_id": h, "criteria": "Raced edit"}
+    edit_results: list = []
+    threads = [
+        threading.Thread(target=_submit_in_thread, args=(sc, h, barrier, results, lock)),
+        threading.Thread(target=_post_in_thread, args=(sc, KOFI, "initiative_s1_c", body, barrier, edit_results, lock)),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    [(_, submit)] = results
+    [edited] = edit_results
+    assert submit.status_code == 201, submit.text  # V1's submit is unchanged
+    after = handoff_state(db, h)
+    assert after.status == "submitted"
+    if edited.status_code == 201:
+        assert after.criteria == "Raced edit"
+        assert edited.json()["previous_criteria"] == before.criteria
+    else:
+        assert edited.status_code == 409 and after.criteria == before.criteria
+        assert count_interventions(db, action="edit_handoff") == 0
+
+
+def test_several_interventions_on_one_handoff_keep_their_own_snapshots(intervene, sc, call_c, db):
+    h = sc[RETURNED]
+    original = handoff_state(db, h)
+    first = edit(intervene, KOFI, "initiative_s1_c", h, criteria="First change").json()
+    second = edit(intervene, KOFI, "initiative_s1_c", h, criteria="Second change",
+                  due_date=date.today() + timedelta(days=7)).json()
+    assert first["previous_criteria"] == original.criteria
+    assert second["previous_criteria"] == "First change"
+    assert second["previous_due_date"] == original.due_date.isoformat()
+    # The giver resubmits and the receiver accepts: every intervention on the
+    # handoff measures to that same first acceptance.
+    assert call_c(ISHITA_GIVER, "POST", f"/handoffs/{h}/events", {"action": "submit"}).status_code == 201
+    assert call_c(VIKRAM_RECEIVER, "POST", f"/handoffs/{h}/events", {"action": "accept"}).status_code == 201
+    detail = call_c(KOFI, "GET", f"/initiatives/{sc['initiative_s1_c']}").json()
+    on_handoff = {i["id"]: i for i in detail["interventions"] if i["handoff_id"] == h}
+    assert set(on_handoff) == {sc["intervention_s1_note_c"], first["id"], second["id"]}
+    assert {i["outcome"]["status"] for i in on_handoff.values()} == {"accepted"}
+    assert on_handoff[sc["intervention_s1_note_c"]]["outcome"]["days"] == 1  # seeded a day earlier
+    assert on_handoff[first["id"]]["outcome"]["days"] == on_handoff[second["id"]]["outcome"]["days"] == 0
+    # Snapshots are never rewritten by a later edit.
+    assert on_handoff[first["id"]]["previous_criteria"] == original.criteria
+    assert on_handoff[second["id"]]["previous_criteria"] == "First change"
+
+
+def test_an_edited_due_date_changes_current_overdue_status_not_earlier_snapshots(intervene, sc, call_c, db):
+    h = sc[DRAFT]
+    yesterday = date.today() - timedelta(days=1)
+    db.execute(text("UPDATE handoffs SET due_date = :d WHERE id = :id"), {"d": yesterday, "id": h})
+    db.commit()
+    note = intervene(HR, "initiative_s1_c", {"action": "note", "handoff_id": h, "note": "Overdue"}).json()
+    assert note["outcome"] == {"status": "unaccepted", "days": 0, "overdue": True}
+    assert h in [x["handoff_id"] for x in call_c(HR, "GET", "/portfolio").json()["overdue_handoffs"]]
+    moved = edit(intervene, KOFI, "initiative_s1_c", h, due_date=date.today() + timedelta(days=3)).json()
+    assert moved["previous_due_date"] == yesterday.isoformat()
+    detail = call_c(HR, "GET", f"/initiatives/{sc['initiative_s1_c']}").json()
+    views = {i["id"]: i for i in detail["interventions"]}
+    assert views[note["id"]]["outcome"]["overdue"] is False  # current status follows the edit
+    assert views[moved["id"]]["previous_due_date"] == yesterday.isoformat()  # snapshot kept
+    # The finding goes because the record changed, not because of the intervention.
+    assert h not in [x["handoff_id"] for x in call_c(HR, "GET", "/portfolio").json()["overdue_handoffs"]]
+
+
+def test_edit_previous_values_are_hidden_from_participants_and_other_managers(intervene, sc, call_c, db):
+    h = sc[RETURNED]
+    # A first edit makes the previous value unique (the template's criteria also
+    # appear, legitimately, in Planned links).
+    old = "Interim criteria only the owner should see again"
+    assert edit(intervene, KOFI, "initiative_s1_c", h, criteria=old).status_code == 201
+    edit(intervene, KOFI, "initiative_s1_c", h, criteria="Checklist agreed", note="Owner's private reason")
+    # Participant (Vikram, receiver): action, target, date and outcome only.
+    r = call_c(VIKRAM_RECEIVER, "GET", f"/initiatives/{sc['initiative_s1_c']}")
+    mine = [i for i in r.json()["interventions"] if i["action"] == "edit_handoff"]
+    assert len(mine) == 2 and all(i["detail"] == "limited" for i in mine)
+    text_ = json.dumps(r.json()["interventions"])
+    for hidden in (old, "Owner's private reason", "previous_criteria", "previous_due_date", "Kofi"):
+        assert hidden not in text_
+    assert old not in r.text  # the old criteria appear nowhere on the page
+    # Integration manager in the Portfolio: someone else's edit, role only.
+    p = call_c(LENA, "GET", "/portfolio")
+    views = [i for i in p.json()["interventions"] if i["action"] == "edit_handoff"]
+    assert len(views) == 2 and all(v["detail"] == "other" and v["actor_label"] == "Owner" for v in views)
+    assert old not in p.text and "Owner's private reason" not in p.text
+    # The owner sees their own edit in full.
+    p = call_c(KOFI, "GET", "/portfolio").json()
+    own = [i for i in p["interventions"] if i["action"] == "edit_handoff"]
+    assert all(i["detail"] == "own" for i in own)
+    assert sorted(i["previous_criteria"] for i in own)[0] == old
+
+
+def _without(obj, key):
+    if isinstance(obj, dict):
+        return {k: _without(v, key) for k, v in obj.items() if k != key}
+    if isinstance(obj, list):
+        return [_without(v, key) for v in obj]
+    return obj
+
+
+def test_a_criteria_edit_changes_no_finding_health_or_metric(intervene, sc, call_c):
+    """Only the handoff's own criteria text changes (the dashboard lists handoffs
+    with their current criteria); every finding, health status and figure stays."""
+    before = _without(json.loads(_findings(call_c, sc)), "criteria")
+    r = edit(intervene, KOFI, "initiative_s1_c", sc[RETURNED], criteria="Only the wording changes")
+    assert r.status_code == 201, r.text
+    assert _without(json.loads(_findings(call_c, sc)), "criteria") == before

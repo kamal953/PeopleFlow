@@ -1,8 +1,10 @@
 """Phase 2: interventions (claude.md B5). The only code that writes intervention rows.
 
-Actions (slice 2a): note on an open blocker or unaccepted handoff; escalate an
-open blocker to the resolver department's managers. The person allowed to act
-also approves (P2-D1); no V1 permission is widened.
+Actions: note on an open blocker or unaccepted handoff; escalate an open
+blocker to the resolver department's managers; edit_handoff (the initiative
+owner changes criteria and/or due date of a draft or returned handoff, and both
+previous values are stored). The person allowed to act also approves (P2-D1);
+no V1 permission is widened.
 
 Lock order follows V1 (initiative, then task, then handoff or blocker):
 - initiative FOR SHARE, so a concurrent completion serialises with us;
@@ -10,6 +12,9 @@ Lock order follows V1 (initiative, then task, then handoff or blocker):
   rechecking that it is still open. V1's resolution locks the same task row
   first, so escalation and resolution serialise;
 - handoff target: the giver task row FOR UPDATE, then the handoff FOR UPDATE.
+  V1's submit locks the same giver task row first, so an edit and a submit
+  serialise. edit_handoff then changes the handoff with a conditional UPDATE
+  (status draft or returned); no row means 409. handoff_events is untouched.
 
 The notifier runs only after commit, only when the action really ran (an
 idempotent replay sends nothing), and its failure never changes the response.
@@ -22,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session, aliased
 
 from app import idempotency
@@ -122,9 +127,27 @@ def record(
         raise Unprocessable("Give exactly one target: handoff_id or blocker_id")
     if payload.action == "escalate" and payload.blocker_id is None:
         raise Unprocessable("Only an open blocker can be escalated")
+    editing = payload.action == "edit_handoff"
     note = (payload.note or "").strip()
-    if not note:
-        raise Unprocessable("A note is required")
+    new_criteria: str | None = None
+    if editing:
+        if payload.handoff_id is None:
+            raise Unprocessable("Only a handoff can be edited")
+        if payload.criteria is None and payload.due_date is None:
+            raise Unprocessable("Give new criteria, a new due date, or both")
+        if payload.criteria is not None:
+            new_criteria = payload.criteria.strip()
+            if not new_criteria:
+                raise Unprocessable("The criteria must not be empty")
+        if payload.due_date is not None and payload.due_date < date.today():
+            raise Unprocessable("The due date must not be in the past")
+    else:
+        if payload.criteria is not None or payload.due_date is not None:
+            raise Unprocessable("criteria and due_date are only for edit_handoff")
+        if not note:
+            raise Unprocessable("A note is required")
+    previous_criteria: str | None = None
+    previous_due_date: date | None = None
 
     initiative = common.get_initiative(session, org_id, initiative_id, lock="share")
     recipients: list[int] | None = None
@@ -173,16 +196,44 @@ def record(
         ).one_or_none()
         if row is None or row.initiative_id != initiative.id:
             raise NotFound("Handoff not found")
-        role = _actor_role_for_handoff(user, initiative, row.giver_dept, row.receiver_dept)
+        if editing:
+            if initiative.owner_id != user.id:
+                raise Forbidden("Only the initiative owner can edit a handoff")
+            role = "owner"
+        else:
+            role = _actor_role_for_handoff(user, initiative, row.giver_dept, row.receiver_dept)
         common.ensure_active(initiative)
         common.get_task(session, org_id, row.giver_task_id, lock=True)
-        status = session.execute(
-            select(Handoff.status)
+        current = session.execute(
+            select(Handoff.status, Handoff.criteria, Handoff.due_date)
             .where(Handoff.id == payload.handoff_id, Handoff.org_id == org_id)
             .with_for_update()
-        ).scalar_one()
-        if status == "accepted":
+        ).one()
+        if not editing and current.status == "accepted":
             raise Conflict("The handoff is already accepted")
+        if editing:
+            # Both previous values, read under the lock, even if one field changes.
+            previous_criteria, previous_due_date = current.criteria, current.due_date
+            criteria = new_criteria if new_criteria is not None else current.criteria
+            due_date = payload.due_date if payload.due_date is not None else current.due_date
+            # The conditional UPDATE decides whether the handoff may change.
+            changed = session.execute(
+                update(Handoff)
+                .where(
+                    Handoff.id == payload.handoff_id,
+                    Handoff.org_id == org_id,
+                    Handoff.status.in_(("draft", "returned")),
+                )
+                .values(criteria=criteria, due_date=due_date)
+                .returning(Handoff.id)
+            ).scalar_one_or_none()
+            if changed is None:
+                raise Conflict(
+                    f"The handoff is {current.status}; only a draft or returned handoff can be edited"
+                )
+            if (criteria, due_date) == (previous_criteria, previous_due_date):
+                # Raising rolls the UPDATE back with the rest of the transaction.
+                raise Unprocessable("Nothing to change: the criteria and due date already have these values")
 
     values: dict[str, Any] = dict(
         org_id=org_id,
@@ -193,7 +244,9 @@ def record(
         actor_role=role,
         actor_department_id=user.department_id,
         action=payload.action,
-        note=note,
+        note=note or None,
+        previous_criteria=previous_criteria,
+        previous_due_date=previous_due_date,
     )
     if created_at is not None:
         values["created_at"] = created_at

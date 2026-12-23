@@ -21,12 +21,16 @@ Action = Literal["note", "escalate", "edit_handoff"]
 
 
 class InterventionCreate(BaseModel):
+    """note and escalate need a note. edit_handoff takes criteria and/or
+    due_date (at least one must change), and an optional note."""
+
     model_config = ConfigDict(extra="forbid")
-    # Slice 2a: note and escalate. edit_handoff arrives with slice 2b.
-    action: Literal["note", "escalate"]
+    action: Action
     handoff_id: BodyId | None = None
     blocker_id: BodyId | None = None
     note: str | None = Field(default=None, max_length=5000)
+    criteria: str | None = Field(default=None, max_length=2000)  # edit_handoff only
+    due_date: date | None = None  # edit_handoff only
 
 
 class InterventionOutcome(BaseModel):

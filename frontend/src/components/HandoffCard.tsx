@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type Handoff, type HandoffAction, type User } from "../api/client";
 import { useAction } from "../api/useAction";
+import { EditHandoffForm } from "./Interventions";
 import StatusBadge from "./StatusBadge";
 import { ErrorText, ui } from "./ui";
 
@@ -16,9 +17,15 @@ const SUCCESS: Record<HandoffAction, string> = {
   return: "Handoff returned to the giver",
 };
 
-type Props = { handoff: Handoff; me: User; onChanged: () => Promise<void> };
+type Props = {
+  handoff: Handoff;
+  me: User;
+  onChanged: () => Promise<void>;
+  /** Initiative page only: the owner of an active initiative may edit draft and returned handoffs. */
+  ownerEdit?: { initiativeId: number };
+};
 
-export default function HandoffCard({ handoff, me, onChanged }: Props) {
+export default function HandoffCard({ handoff, me, onChanged, ownerEdit }: Props) {
   const { run, busy, error, setError } = useAction();
   const [reason, setReason] = useState("");
 
@@ -123,6 +130,9 @@ export default function HandoffCard({ handoff, me, onChanged }: Props) {
         </div>
       )}
       <div className="mt-2"><ErrorText message={error} /></div>
+      {ownerEdit && (handoff.status === "draft" || handoff.status === "returned") && (
+        <EditHandoffForm initiativeId={ownerEdit.initiativeId} handoff={handoff} onDone={onChanged} />
+      )}
     </article>
   );
 }

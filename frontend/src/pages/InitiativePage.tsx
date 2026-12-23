@@ -182,7 +182,13 @@ export default function InitiativePage({ initiativeId, me, onOpenReport }: Props
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {initiative.handoffs.map((h) => (
-              <HandoffCard key={h.id} handoff={h} me={me} onChanged={load} />
+              <HandoffCard
+                key={h.id}
+                handoff={h}
+                me={me}
+                onChanged={load}
+                ownerEdit={isOwner && active ? { initiativeId: initiative.id } : undefined}
+              />
             ))}
           </div>
         )}

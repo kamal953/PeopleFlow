@@ -369,10 +369,14 @@ export type ManagerIntervention =
     })
   | (ManagerInterventionBase & { detail: "other" });
 export type NewIntervention = {
-  action: "note" | "escalate";
+  action: InterventionAction;
   blocker_id?: number;
   handoff_id?: number;
-  note: string;
+  /** Required for note and escalate; optional for edit_handoff. */
+  note?: string;
+  /** edit_handoff only: send the fields that change. */
+  criteria?: string;
+  due_date?: string;
 };
 /** recipient_user_ids and recipients come with escalations only. Nothing here means delivered. */
 export type CreatedIntervention = InitiativeIntervention & {
