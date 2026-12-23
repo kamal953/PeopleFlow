@@ -1,7 +1,7 @@
 # PeopleFlow — specification (V1 baseline + V2 roadmap)
 
 > **Status of this file.** Approved by the user on 2026-12-22 as Claude Code's instructions. Part A is the built V1 and stays unchanged. Part B is the V2 roadmap: approving this file does **not** approve building any Part B feature.
-> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22; Phase 2, B5, on 2026-12-23). A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
+> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22; Phase 2, B5, on 2026-12-23). Phases 1 and 2 are complete; Phase 3 needs its own reviewed proposal. A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
 > The previous V1-only specification is in git history at tag `v1-demo`.
 
 ## Product status
@@ -204,8 +204,8 @@ Move from tracking work to helping managers improve how work gets done, in this 
 | Phase | Scope | AI |
 |---|---|---|
 | 0. Credible prototype — **done** | Version control: repository and tag `v1-demo` on GitHub. Demo-password feature removed from the frontend. **Scenario seed** (below) with tests. User decisions (2026-12-22): HTTPS, domain, database backups and a staging copy are **not needed** while PeopleFlow is a concept on sample data with no live deployment; revisit before any redeploy for other people or any real data. AI provider, processing-region and data-handling due diligence is acknowledged as the user's paperwork, outside the code; no real data is sent, and it blocks nothing before Phase 4. No SSO, HR import or billing. | No |
-| 1. Templates and portfolio findings — **APPROVED 2026-12-22** | Versioned initiative templates; deterministic cross-initiative findings (B4) | No |
-| 2. Intervention loop — **APPROVED 2026-12-23** | Action contracts (note, escalate, edit handoff), interventions by HR, owners and managers, computed outcomes, log-only notifier (B5) | No |
+| 1. Templates and portfolio findings — **APPROVED 2026-12-22, complete** | Versioned initiative templates; deterministic cross-initiative findings (B4) | No |
+| 2. Intervention loop — **APPROVED 2026-12-23, complete 2026-12-23** | Action contracts (note, escalate, edit handoff), interventions by HR, owners and managers, computed outcomes, log-only notifier (B5) | No |
 | 3. Validation study | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so. | No |
 | 4. AI explanation, then recommendations | Optional, evidence-checked, human-approved | Yes |
 | 5. Development insights | Rule-based, kept apart from staffing and performance decisions | No |
@@ -369,8 +369,14 @@ A department appearing in several initiatives is **not** evidence of overload: n
 
 **Not in Phase 1:** template authoring, comparisons across template versions, automatic link creation, links between initiatives, availability or overload conclusions, rankings, stored findings, notifications, AI.
 
-## B5. Phase 2 — action contracts and interventions (APPROVED 2026-12-23)
+## B5. Phase 2 — action contracts and interventions (APPROVED 2026-12-23; complete 2026-12-23)
 Approved by the user on 2026-12-23 after two team reviews: decisions P2-D1–P2-D14 below, including the review corrections and clarifications. The full proposal is in git history (`PHASE2_PROPOSAL.md`). The table change, endpoint and fields named here are approved. Anything not named here still needs approval.
+
+**Closure (2026-12-23).** The user accepted Phase 2 after the end-of-phase report: slices 2a and 2b built, 310 backend tests passing, mutation and browser checks passing. Decisions made at closure, reflected below:
+- **Ownership grants `edit_handoff` whatever the account role.** An HR user who owns the initiative may edit its handoffs; being HR alone, or a manager or employee without ownership, does not.
+- **Permission and the role snapshot are separate.** The matrix decides whether the actor may act. `actor_role` always follows the priority HR > owner > manager, so an HR owner's edit is recorded as `hr` (label "HR").
+- **Edit versus submit:** the concurrency test wording is corrected (see Tests), because V1's submit stays unchanged.
+- **Portfolio finding ids:** the Phase 1 compatibility clarification under API.
 Build order: **slice 2a** (migration 0003, `note`, `escalate`, the log notifier, outcomes, the endpoint and fields, the seed, screens), then **slice 2b** (`edit_handoff`). Run the full suite after each slice and give one report at the end of the phase. Phase 2 has no AI, no real notifications, no approval workflow, no real data and no actions beyond the three below.
 
 The loop: **finding (Phase 1) → intervention by an authorised person (recorded) → outcome (computed from actual record transitions, never assumed)**.
@@ -390,13 +396,13 @@ The loop: **finding (Phase 1) → intervention by an authorised person (recorded
 - Reassigning a task is not an intervention: the owner reassigns through V1's `PATCH /tasks/{id}` as today.
 - Only `services/interventions.py` inserts intervention rows, the seed included.
 
-**Permission matrix** (server-side, for the specific record; no V1 permission is widened). If the actor qualifies under more than one column, the first matching column from the left decides `actor_role`.
+**Permission matrix** (server-side, for the specific record; no V1 permission is widened). If the actor qualifies under more than one column, the first matching column from the left decides `actor_role` (HR > owner > manager). Permission and `actor_role` are separate: a cell grants or refuses the action, and the snapshot priority never widens or narrows it.
 
 | Action | HR | Initiative owner | Manager | Employee |
 |---|---|---|---|---|
 | `note` | Any active initiative in the organization | Their own initiatives | Items that involve their department (Phase 1's `_involving` scope) | 403 |
 | `escalate` | Any open blocker | Blockers in their own initiatives | A blocker on their own department's task whose resolver is another department | 403 |
-| `edit_handoff` | 403 | Handoffs in their own initiatives | 403 | 403 |
+| `edit_handoff` | 403, unless they own the initiative: then allowed through ownership and recorded as `hr` | Handoffs in their own initiatives | 403 | 403 |
 
 **Rules**
 - **Escalation recipients (P2-D4).** Every manager of the resolver department under V1's rule (role `manager`, `department_id` equal to the department), excluding the actor.
@@ -491,7 +497,7 @@ Target state ("open", "draft or returned") is checked by the service under lock,
 - Concurrency:
   - two simultaneous escalations, one of which gets 409;
   - an escalation racing resolution: never an escalation recorded on a resolved blocker;
-  - an edit racing the giver's submit: exactly one succeeds.
+  - an edit racing the giver's submit (corrected at closure): the two serialise through the agreed locking and conditional-update rules. If the submit happens first, the edit receives 409 and records nothing. If the edit happens first, it succeeds and the submit may then succeed against the edited handoff. No edit can modify a submitted handoff, and no successful edit is lost.
 - Notifier:
   - recipients exclude the actor;
   - both empty-recipient cases;

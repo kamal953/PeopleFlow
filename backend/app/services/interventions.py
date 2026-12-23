@@ -197,9 +197,12 @@ def record(
         if row is None or row.initiative_id != initiative.id:
             raise NotFound("Handoff not found")
         if editing:
+            # Permission comes from ownership alone, whatever the account role.
             if initiative.owner_id != user.id:
                 raise Forbidden("Only the initiative owner can edit a handoff")
-            role = "owner"
+            # The role snapshot keeps B5's priority (HR > owner > manager), so an
+            # HR user who owns the initiative is recorded as HR.
+            role = "hr" if user.role == "hr" else "owner"
         else:
             role = _actor_role_for_handoff(user, initiative, row.giver_dept, row.receiver_dept)
         common.ensure_active(initiative)

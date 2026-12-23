@@ -642,15 +642,19 @@ def test_only_the_initiative_owner_may_edit(intervene, sc, db):
     assert edit(intervene, KOFI, "initiative_s1_c", h, criteria="Owner's change").status_code == 201
 
 
-def test_an_hr_user_who_owns_the_initiative_edits_as_owner(intervene, sc, db):
-    """Interpretation reported to the user: B5's contract table names the
-    initiative owner as the editor; the matrix's 403 for HR does not take that away."""
+def test_an_hr_user_who_owns_the_initiative_may_edit_and_is_recorded_as_hr(intervene, sc, db):
+    """Decided by the user on 2026-12-23 (B5): ownership grants the edit whatever
+    the account role; the role snapshot keeps the HR > owner > manager priority."""
     db.execute(text("UPDATE initiatives SET owner_id = :hr WHERE id = :id"),
                {"hr": sc[HR], "id": sc["initiative_s1_c"]})
     db.commit()
     r = edit(intervene, HR, "initiative_s1_c", sc[RETURNED], criteria="HR owner's change")
     assert r.status_code == 201, r.text
-    assert r.json()["actor_label"] == "Owner"
+    assert r.json()["actor_label"] == "HR"
+    db.expire_all()
+    assert db.get(Intervention, r.json()["id"]).actor_role == "hr"
+    # Being HR alone does not grant the edit.
+    assert edit(intervene, HR, "initiative_s4_c", sc["handoff_s4_3_4_c"], criteria="x").status_code == 403
 
 
 @pytest.mark.parametrize("target, owner, initiative_key, word", [
@@ -761,10 +765,11 @@ def _submit_in_thread(sc, handoff_id, barrier, results, lock):
 
 
 def test_simultaneous_edit_and_submit_never_edit_a_submitted_handoff(sc, db):
-    """Whichever takes the giver-task lock first wins its turn. Submit first: the
-    edit gets 409. Edit first: the edit applies to the returned handoff and the
-    submit then proceeds on the edited handoff, as V1 allows. Never an edit
-    applied to a submitted handoff, and never a lost edit."""
+    """B5 (decided 2026-12-23): the two serialise on the giver-task lock and the
+    conditional update. Submit first: the edit gets 409 and records nothing.
+    Edit first: it succeeds and the submit may then succeed on the edited
+    handoff (V1 unchanged). No edit modifies a submitted handoff; no successful
+    edit is lost."""
     h = sc[RETURNED]
     before = handoff_state(db, h)
     barrier, lock, results = threading.Barrier(2), threading.Lock(), []
