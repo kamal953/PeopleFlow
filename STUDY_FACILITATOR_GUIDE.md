@@ -7,6 +7,7 @@
 - Agree the planned number of counted evaluators N (5 to 8) and write it down.
 - Have the consent forms (written by the study lead), the private answer key and facilitator card, a printed `STUDY_TASKS.md` and `STUDY_QUESTIONNAIRE.md` per evaluator, a stopwatch, and one observation sheet (section 6) per evaluator.
 - Read the answer key once, then keep it out of the evaluator's sight. Do not change it after the first counted session.
+- Keep the private materials in the study lead's private folder. Never copy them into the repository, a shared drive or an ordinary cloud-sync folder.
 
 ## 2. On the day, before the first session
 
@@ -26,6 +27,7 @@
 - **Signing in.** Between steps, the facilitator signs out and signs in with the account the card gives for the next step. The password is the study password; type it out of the evaluator's sight. The evaluator never types or keeps it.
 - **Stopping.** The evaluator may stop at any time without giving a reason. Record the last step reached.
 - **Defects.** If the application misbehaves, note the time, step and what happened. Do not fix anything during the study.
+- **No changes mid-study.** If an evaluator struggles, record what happened. Do not change the tasks, the script, the answer key or the thresholds for later sessions: the difficulty is a finding.
 
 ## 4. Session script (about 60 minutes)
 

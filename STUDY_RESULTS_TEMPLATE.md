@@ -40,6 +40,7 @@
 | Usefulness median: repeated returns between departments | ≥ 4 | | |
 | Usefulness median: overdue handoffs | ≥ 4 | | |
 | Usefulness median: committed hours | ≥ 4 | | |
+| Usefulness of interventions | descriptive only (no threshold) | median __; distribution __ | not applicable |
 | System Usability Scale mean | ≥ 68 | | |
 
 A missed threshold is reported as a finding. It is not a reason to re-run sessions or add evaluators.
@@ -71,13 +72,13 @@ A missed threshold is reported as a finding. It is not a reason to re-run sessio
 
 **Usefulness** (1 to 5)
 
-| Kind | Median | Range | Answers |
-|---|---|---|---|
-| Waiting on a department | | | |
-| Repeated returns between departments | | | |
-| Overdue handoffs | | | |
-| Committed hours | | | |
-| Interventions | | | |
+| Kind | Median | Range | Distribution (1 / 2 / 3 / 4 / 5) | Answers |
+|---|---|---|---|---|
+| Waiting on a department | | | | |
+| Repeated returns between departments | | | | |
+| Overdue handoffs | | | | |
+| Committed hours | | | | |
+| Interventions (descriptive only) | | | | |
 
 **System Usability Scale:** mean __, median __, range __ to __, answers __.
 

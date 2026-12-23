@@ -45,6 +45,23 @@ def _row_counts(db, org_ids):
     return counts
 
 
+def _trigger_states(db) -> dict[str, str]:
+    """{table.trigger: tgenabled} for every user (append-only) trigger; 'O' is enabled, 'D' disabled."""
+    rows = db.execute(text(
+        "SELECT c.relname, g.tgname, g.tgenabled FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid "
+        "WHERE NOT g.tgisinternal")).all()
+    return {f"{table}.{trigger}": state for table, trigger, state in rows}
+
+
+def _assert_append_only_enforced(db):
+    for statement in ("UPDATE interventions SET note = 'x'",
+                      "DELETE FROM handoff_events",
+                      "UPDATE template_tasks SET title = 'x'"):
+        with pytest.raises(DBAPIError):
+            db.execute(text(statement))
+        db.rollback()
+
+
 # ---------------------------------------------------------------- planted problems
 
 def test_planted_problems_appear_in_the_portfolio(call_s, study):
@@ -163,13 +180,46 @@ def test_reseeding_replaces_only_study_organizations(db, ids, sc, call_c):
     assert not old_study & {result["org_s01"], result["org_s02"]}
     for org_id in old_study:
         assert db.get(Organization, org_id) is None
-    # The append-only triggers are active again.
-    for statement in ("UPDATE interventions SET note = 'x'",
-                      "DELETE FROM handoff_events",
-                      "UPDATE template_tasks SET title = 'x'"):
-        with pytest.raises(DBAPIError):
-            db.execute(text(statement))
-        db.rollback()
+    # The append-only triggers are enabled again, and enforced.
+    states = _trigger_states(db)
+    assert states and set(states.values()) == {"O"}, states
+    db.rollback()
+    _assert_append_only_enforced(db)
+
+
+def test_a_failed_reseed_rolls_back_the_rows_and_the_triggers(db, study, monkeypatch):
+    """Re-seeding fails while the append-only triggers are disabled and part of
+    the old study rows are already deleted: the rollback restores both."""
+    import app.study_seed as study_seed
+
+    org_ids = [study["org_s01"], study["org_s02"]]
+    before_rows = _row_counts(db, org_ids)
+    before_triggers = _trigger_states(db)
+    assert before_triggers and set(before_triggers.values()) == {"O"}
+    db.commit()  # hold no locks when the re-seed starts
+
+    seen = {}
+
+    def fail_halfway(session, tables, ids):
+        for table in tables[: len(tables) // 2]:  # children first, so no foreign key breaks
+            session.execute(table.delete().where(table.c.org_id.in_(ids)))
+        seen["rows"] = _row_counts(session, ids)
+        seen["triggers"] = _trigger_states(session)
+        raise RuntimeError("simulated failure while re-seeding")
+
+    monkeypatch.setattr(study_seed, "_delete_study_rows", fail_halfway)
+    with pytest.raises(RuntimeError, match="simulated failure"):
+        seed_study(db, 2)
+    # Inside the failed transaction: rows were gone and every trigger was off.
+    assert seen["rows"] != before_rows
+    assert seen["triggers"].keys() == before_triggers.keys() and set(seen["triggers"].values()) == {"D"}
+    db.rollback()
+
+    db.expire_all()
+    assert _row_counts(db, org_ids) == before_rows
+    assert _trigger_states(db) == before_triggers
+    db.rollback()
+    _assert_append_only_enforced(db)
 
 
 def test_study_accounts_are_pseudonymous(db, study):

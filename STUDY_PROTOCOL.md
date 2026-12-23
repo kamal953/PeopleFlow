@@ -54,6 +54,8 @@ and whether they find each kind of finding useful. This is the evidence the road
 | Consent forms, observation sheets, questionnaires, metrics output per session | Private, with the study lead. Never committed. |
 | Aggregate, anonymised results | May be committed after the study lead reviews them. |
 
+The private materials are kept in a private local folder outside the repository, on an encrypted device where available, with an encrypted backup. Only the study lead and authorised facilitators can open them. They are never put in a public repository, a shared drive or an ordinary cloud-sync folder.
+
 Residual risk: the public seed code and tests describe the planted problems. Evaluators are not pointed to the repository, are asked not to look the project up before or during the session, and the results record anyone who had seen it.
 
 ## 8. Data and measurement
@@ -83,7 +85,7 @@ The facilitator signs the evaluator in for each step and plays every counterpart
 - **Cause identification**, per planted problem (steps 1 to 4): correct, partly correct or incorrect, by the criteria in the answer key.
 - **Task success**, steps 5 and 6: completed without help, completed with help, or not completed; plus time on task and the number of help requests.
 - **Comprehension**: step 7 (manager visibility), and step 8: whether the outcome was read as causal (yes or no).
-- **Usefulness**: a 5-point rating for each finding type (waiting on a department, repeated returns between departments, overdue handoffs, committed hours) and for interventions, each with an optional comment.
+- **Usefulness**: a 5-point rating for each finding type (waiting on a department, repeated returns between departments, overdue handoffs, committed hours) and for interventions, each with an optional comment. The four finding types are compared with the threshold below. The interventions rating is **descriptive only**: it is reported as its median, distribution and comments, with no pass or fail.
 - **Usability**: the 10-item System Usability Scale (SUS), scored 0 to 100.
 
 **Thresholds** (fixed 2026-12-23). "80%" means at least ⌈0.8 × N⌉ of the N counted evaluators:
@@ -97,7 +99,8 @@ The facilitator signs the evaluator in for each step and plays every counterpart
 | Cause identification | at least ⌈0.8N⌉ correct, for each planted problem |
 | Steps 5 and 6 | each completed without help by at least ⌈0.8N⌉ |
 | Outcome read as causal (step 8) | at most 1 evaluator |
-| Usefulness | median at least 4 of 5, for each finding type |
+| Usefulness | median at least 4 of 5, for each of the four finding types |
+| Usefulness of interventions | descriptive only: no threshold |
 | System Usability Scale | mean at least 68 |
 
 **Record-based measures** (computed by `study_metrics` per study organization at session end):
@@ -113,6 +116,8 @@ In a scripted study these figures describe the scenario and the scripted moves. 
 
 - Every percentage is reported with its numerator and denominator ("5 of 6, 83%").
 - Every result is reported, including those that miss a threshold. A miss is a finding, not a reason to re-run sessions or add evaluators.
+- Nothing is changed once the first counted session has started: not the protocol, the task sheet, the questionnaire, the answer key or the thresholds, even if an evaluator struggles. A difficulty is recorded as a finding.
+- No threshold is added, removed or changed after responses have been seen.
 - The study ends after the N planned counted sessions. A session the evaluator stops early is reported as incomplete, with the steps it reached, and is not replaced to reach a threshold. If a technical fault (not the evaluator) prevents a session, the study lead records it and may add one session; the results state the fault and the decision.
 - Pilot sessions are marked as pilots and never counted.
 - Defects found during the study are recorded in the results. The application is not changed during the study; a fix needs a separately approved change.

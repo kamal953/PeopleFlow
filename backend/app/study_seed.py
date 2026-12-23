@@ -243,9 +243,23 @@ def study_org_ids(session: Session) -> list[int]:
     return [r.id for r in rows if STUDY_NAME.match(r.name)]
 
 
+def _delete_study_rows(session: Session, tables: list, org_ids: list[int]) -> None:
+    """Delete the given organizations' rows from `tables` (children first), then
+    the organizations themselves."""
+    for table in tables:
+        session.execute(table.delete().where(table.c.org_id.in_(org_ids)))
+    session.execute(Organization.__table__.delete().where(Organization.id.in_(org_ids)))
+
+
 def remove_study_orgs(session: Session) -> int:
     """Delete every study organization's rows, children first. Other organizations
-    are never touched. Does not commit."""
+    are never touched. Does not commit.
+
+    The append-only triggers (handoff_events, interventions, template tables)
+    reject DELETE, so they are disabled for the deletes and re-enabled before
+    returning, all inside the caller's transaction. PostgreSQL DDL is
+    transactional: if anything fails before commit, the rollback restores both
+    the deleted rows and the triggers. A test covers that failure path."""
     org_ids = study_org_ids(session)
     if not org_ids:
         return 0
@@ -256,9 +270,7 @@ def remove_study_orgs(session: Session) -> int:
     guarded = [t.name for t in tables if t.name in guarded]
     for name in guarded:
         session.execute(text(f'ALTER TABLE "{name}" DISABLE TRIGGER USER'))
-    for table in tables:
-        session.execute(table.delete().where(table.c.org_id.in_(org_ids)))
-    session.execute(Organization.__table__.delete().where(Organization.id.in_(org_ids)))
+    _delete_study_rows(session, tables, org_ids)
     for name in guarded:
         session.execute(text(f'ALTER TABLE "{name}" ENABLE TRIGGER USER'))
     return len(org_ids)
@@ -281,8 +293,12 @@ def main() -> None:
     parser.add_argument("--sessions", type=int, required=True, help=f"number of study organizations, 1 to {MAX_SESSIONS}")
     args = parser.parse_args()
     with SessionLocal() as session:
-        seed_study(session, args.sessions)
-        session.commit()
+        try:
+            seed_study(session, args.sessions)
+            session.commit()
+        except Exception:
+            session.rollback()  # restores the previous study rows and the append-only triggers
+            raise
     for number in range(1, args.sessions + 1):
         print(f"Study S{number:02d}: sign in as hr@s{number:02d}.study.example (password: SEED_PASSWORD)")
 

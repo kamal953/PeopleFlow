@@ -1,7 +1,7 @@
 # PeopleFlow — specification (V1 baseline + V2 roadmap)
 
 > **Status of this file.** Approved by the user on 2026-12-22 as Claude Code's instructions. Part A is the built V1 and stays unchanged. Part B is the V2 roadmap: approving this file does **not** approve building any Part B feature.
-> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22; Phase 2, B5, on 2026-12-23). Phases 1 and 2 are complete; Phase 3, B5a, was approved on 2026-12-23. A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
+> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22; Phase 2, B5, on 2026-12-23). Phases 1 and 2 are complete; Phase 3, B5a, was approved on 2026-12-23, and its Part A (the study kit) was completed and accepted the same day. Part B, the study itself, is run by the user. A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
 > The previous V1-only specification is in git history at tag `v1-demo`.
 
 ## Product status
@@ -206,7 +206,7 @@ Move from tracking work to helping managers improve how work gets done, in this 
 | 0. Credible prototype — **done** | Version control: repository and tag `v1-demo` on GitHub. Demo-password feature removed from the frontend. **Scenario seed** (below) with tests. User decisions (2026-12-22): HTTPS, domain, database backups and a staging copy are **not needed** while PeopleFlow is a concept on sample data with no live deployment; revisit before any redeploy for other people or any real data. AI provider, processing-region and data-handling due diligence is acknowledged as the user's paperwork, outside the code; no real data is sent, and it blocks nothing before Phase 4. No SSO, HR import or billing. | No |
 | 1. Templates and portfolio findings — **APPROVED 2026-12-22, complete** | Versioned initiative templates; deterministic cross-initiative findings (B4) | No |
 | 2. Intervention loop — **APPROVED 2026-12-23, complete 2026-12-23** | Action contracts (note, escalate, edit handoff), interventions by HR, owners and managers, computed outcomes, log-only notifier (B5) | No |
-| 3. Validation study — **APPROVED 2026-12-23** | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so (B5a) | No |
+| 3. Validation study — **APPROVED 2026-12-23; Part A complete 2026-12-23** | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so (B5a) | No |
 | 4. AI explanation, then recommendations | Optional, evidence-checked, human-approved | Yes |
 | 5. Development insights | Rule-based, kept apart from staffing and performance decisions | No |
 
@@ -533,8 +533,16 @@ Target state ("open", "draft or returned") is checked by the service under lock,
 - real employee data;
 - an "Escalated to you" section on My work (deferred until a real notification mechanism is considered).
 
-## B5a. Phase 3 — concept-validation and usability study (APPROVED 2026-12-23)
+## B5a. Phase 3 — concept-validation and usability study (APPROVED 2026-12-23; Part A complete 2026-12-23)
 Approved by the user on 2026-12-23 after one review: decisions P3-D1–P3-D7 accepted and two clarifications incorporated. The full proposal is in git history (`PHASE3_PROPOSAL.md`). Numbered B5a so that existing references to B6–B10 stay valid. The commands, files and tests named here are approved; anything not named still needs approval. Baseline: Phase 2 closed at `02682e5`, 310 backend tests.
+
+**Part A closure (2026-12-23).** The user accepted Part A after the end-of-Part-A report: slices 3a, 3b and 3c built, the full backend suite passing with the 310 earlier tests unchanged, every mutation check caught, and the pilot dry run passing. Decisions made at closure, reflected below:
+- **The interventions usefulness rating is descriptive only.** The usefulness threshold applies to the four finding types. The interventions rating is reported as its median, distribution and comments, with no pass or fail. No threshold is added after responses are seen.
+- **"Target finding gone"** means the target blocker was resolved, or the target handoff accepted, after the intervention: Phase 2's outcome evidence. It measures a later state change, not causation.
+- **Re-seeding** may disable the append-only triggers only inside the same transaction as the deletes, so that a failure before commit rolls back both the rows and the triggers. Tests cover the failure path and the successful restoration.
+- **Private materials** (answer key, facilitator card, final protocol, raw sheets) are kept by the user in a private local folder outside the repository: on an encrypted device where available, with an encrypted backup, and open only to the user and authorised facilitators. Not in a public repository or an ordinary cloud-sync folder.
+- **No mid-study changes.** The protocol, tasks, questionnaire, answer key and thresholds are frozen and dated before the first counted session and are not changed once data collection begins, even if an evaluator struggles; the difficulty is recorded as a finding.
+- **The pilot's wording defect** (the manager Portfolio puts "a" before a department name that starts with a vowel) stays unchanged during the study and needs a separately approved correction.
 
 **Question.** The tests show that the rules hold. Phase 3 asks whether people who did not build PeopleFlow can name the cause of each planted problem from the Portfolio, record the right intervention, read an outcome without taking it as a causal claim, and understand manager visibility. It also asks whether they find each kind of finding useful. This is the evidence B1 requires before AI is considered.
 
@@ -614,7 +622,7 @@ The facilitator plays every counterpart from the script.
 - each planted problem's cause identified correctly by at least ⌈0.8N⌉;
 - steps 5 and 6 completed without help by at least ⌈0.8N⌉;
 - outcome read as causal by at most 1;
-- usefulness median at least 4 of 5 per finding type;
+- usefulness median at least 4 of 5 for each of the four finding types (the interventions rating is descriptive only);
 - System Usability Scale mean at least 68.
 
 Every percentage is reported with its numerator and denominator. Every result is reported, including misses; a miss is a finding, not a reason to re-run.
