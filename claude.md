@@ -1,7 +1,7 @@
 # PeopleFlow — specification (V1 baseline + V2 roadmap)
 
 > **Status of this file.** Approved by the user on 2026-12-22 as Claude Code's instructions. Part A is the built V1 and stays unchanged. Part B is the V2 roadmap: approving this file does **not** approve building any Part B feature.
-> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22; Phase 2, B5, on 2026-12-23). Phases 1 and 2 are complete; Phase 3 needs its own reviewed proposal. A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
+> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22; Phase 2, B5, on 2026-12-23). Phases 1 and 2 are complete; Phase 3, B5a, was approved on 2026-12-23. A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
 > The previous V1-only specification is in git history at tag `v1-demo`.
 
 ## Product status
@@ -206,7 +206,7 @@ Move from tracking work to helping managers improve how work gets done, in this 
 | 0. Credible prototype — **done** | Version control: repository and tag `v1-demo` on GitHub. Demo-password feature removed from the frontend. **Scenario seed** (below) with tests. User decisions (2026-12-22): HTTPS, domain, database backups and a staging copy are **not needed** while PeopleFlow is a concept on sample data with no live deployment; revisit before any redeploy for other people or any real data. AI provider, processing-region and data-handling due diligence is acknowledged as the user's paperwork, outside the code; no real data is sent, and it blocks nothing before Phase 4. No SSO, HR import or billing. | No |
 | 1. Templates and portfolio findings — **APPROVED 2026-12-22, complete** | Versioned initiative templates; deterministic cross-initiative findings (B4) | No |
 | 2. Intervention loop — **APPROVED 2026-12-23, complete 2026-12-23** | Action contracts (note, escalate, edit handoff), interventions by HR, owners and managers, computed outcomes, log-only notifier (B5) | No |
-| 3. Validation study | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so. | No |
+| 3. Validation study — **APPROVED 2026-12-23** | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so (B5a) | No |
 | 4. AI explanation, then recommendations | Optional, evidence-checked, human-approved | Yes |
 | 5. Development insights | Rule-based, kept apart from staffing and performance decisions | No |
 
@@ -532,6 +532,129 @@ Target state ("open", "draft or returned") is checked by the service under lock,
 - causal claims;
 - real employee data;
 - an "Escalated to you" section on My work (deferred until a real notification mechanism is considered).
+
+## B5a. Phase 3 — concept-validation and usability study (APPROVED 2026-12-23)
+Approved by the user on 2026-12-23 after one review: decisions P3-D1–P3-D7 accepted and two clarifications incorporated. The full proposal is in git history (`PHASE3_PROPOSAL.md`). Numbered B5a so that existing references to B6–B10 stay valid. The commands, files and tests named here are approved; anything not named still needs approval. Baseline: Phase 2 closed at `02682e5`, 310 backend tests.
+
+**Question.** The tests show that the rules hold. Phase 3 asks whether people who did not build PeopleFlow can name the cause of each planted problem from the Portfolio, record the right intervention, read an outcome without taking it as a causal claim, and understand manager visibility. It also asks whether they find each kind of finding useful. This is the evidence B1 requires before AI is considered.
+
+**Two parts.** **Part A**, the study kit, is built and verified by Claude Code. **Part B**, the study itself, is run by the user with consenting evaluators. Claude Code does not run sessions with people.
+
+**Decisions**
+- **P3-D1 Local sessions.** In person is simplest. A remote evaluator must operate the application, not watch: the session uses a screen-sharing tool that gives the evaluator remote control of the facilitator's local study environment. Nothing is deployed, and the Phase 0 HTTPS and access decisions stay closed.
+- **P3-D2 New scenario variation**, not Organization C, whose answers are published and rehearsed in demos.
+- **P3-D3 Facilitator measurement only.** No in-app telemetry, tracking, recording or analytics.
+- **P3-D4 5 to 8 evaluators**: consenting adults with HR, people-manager or operations-coordination experience, recruited by the user. Not staff of a target organization unless the user says so.
+- **P3-D5 Thresholds** as below, fixed and dated before the first counted session and never changed afterwards.
+- **P3-D6 Private materials.** The answer key, the facilitator card and raw sheets stay outside the public repository. Only aggregate, anonymised results may be committed, after the user reviews them.
+- **P3-D7 Consent** is written by the user. The study proceeds only with informed, voluntary participation. No compliance claim is made; legal review if in doubt.
+
+**Part A deliverables** (slices in this order; full suite and build after each; one report at the end of Part A):
+- **Slice 3a: study variation and seeding.**
+  - New scenario set from the three existing templates, with generic names only. Planted problems:
+    1. a handoff returned twice between a pair other than Implementation → Integration;
+    2. an overdue handoff whose successor task is also overdue;
+    3. two initiatives with open blockers resolved by the same department R, other than Integration;
+    4. one initiative with no real delay;
+    5. the two seeded interventions defined below.
+  - `python -m app.study_seed --sessions N` creates N identical organizations, "Study S01" to "Study S0N", with pseudonymous accounts in the `.study.example` domain. Running it again replaces only study organizations. `python -m app.seed`, Organizations A to C and the login page's demo list are unchanged.
+- **Slice 3b: read-only metrics.** `python -m app.study_metrics --org S01` prints the B8 record-based metrics as JSON and as a Markdown table. It is a script, not an endpoint, and it never writes.
+- **Slice 3c: documents, private materials and pilot.**
+  - Documents: `STUDY_PROTOCOL.md`, `STUDY_FACILITATOR_GUIDE.md`, `STUDY_TASKS.md`, `STUDY_QUESTIONNAIRE.md`, `STUDY_RESULTS_TEMPLATE.md`.
+  - The answer key and facilitator card are written outside the repository.
+  - A pilot dry run of the whole facilitator script in a headless browser on a fresh study organization. Pilot data is never counted.
+
+**Session personas and seeded interventions (clarification 1).** Fixed by the seed so every scripted step can be executed:
+
+| Item | Definition |
+|---|---|
+| Shared resolver department R | Resolves blocker X (initiative X) and blocker Y (initiative Y) |
+| Step 5 persona | Manager of the department whose task carries blocker X; not R, and not the owner of initiative X. Expected action: escalate |
+| Step 6 persona | Owner of the initiative with the twice-returned handoff (status `returned`, giver task in progress). Expected action: edit criteria |
+| Step 7 persona | Manager of R: reads what they can and cannot see |
+| Step 8 counterpart | The facilitator, as R's manager, resolves blocker X; the evaluator reads the outcome |
+| Seeded intervention 1 (open) | Escalation of blocker **Y** by the **owner of initiative Y** |
+| Seeded intervention 2 (resolved) | HR note on the no-delay initiative's blocker, recorded before it was resolved |
+
+No seeded escalation is by the step 5 persona or on blocker X, so the evaluator's escalation is never refused as a duplicate. Nothing is seeded on the twice-returned handoff.
+
+**Session (about 60 minutes).** Consent outside the app and a scripted 2-minute introduction, then:
+- as HR (steps 1 to 4), find:
+  - the department two initiatives wait on;
+  - the repeatedly returned handoff and its pair;
+  - an overdue handoff holding up the next task;
+  - the initiative with no real delay;
+- steps 5 to 8 as in the table;
+- the questionnaire.
+
+The facilitator plays every counterpart from the script.
+
+**Private answer key (clarification 2).**
+- No test, script or document in the repository reads the answer key or facilitator card, refers to their location, or needs them.
+- The tests assert the scenario facts directly from the seed and the API.
+- `STUDY_TASKS.md` and `STUDY_FACILITATOR_GUIDE.md` contain no answers and no study account names; the guide refers to targets by step only. A test enforces this.
+- Residual risk: the public seed code and tests describe the planted problems. The protocol does not point evaluators to the repository, asks them not to look the project up, and the report records anyone who had seen it.
+
+**Metrics**
+- **Record-based (B8), per study organization at session end:**
+  - time a handoff stays unaccepted (first `submit` to `accept`, or to session end);
+  - return events per handoff, and handoffs returned at least once;
+  - blocker open time (`resolved_at − created_at`, or open at session end);
+  - interventions whose target finding is gone at session end, worded "after", never "because";
+  - "proposed interventions managers accept" is reported as **not applicable** until Phase 4, with nothing standing in for it.
+- These figures describe the scenario and the scripted moves; they are not evidence that behaviour improved.
+- **Observed and questionnaire measures:**
+  - cause identification per planted problem: correct, partly correct or incorrect, by criteria in the key;
+  - task success for steps 5 and 6: without help, with help, or not completed; plus time on task and help requests;
+  - comprehension in steps 7 and 8, including whether the outcome was read as causal;
+  - a 5-point usefulness rating per finding type and for interventions;
+  - the 10-item System Usability Scale.
+
+**Thresholds** (80% means at least ⌈0.8 × N⌉ of N counted evaluators: 5 → 4, 6 → 5, 7 → 6, 8 → 7):
+- each planted problem's cause identified correctly by at least ⌈0.8N⌉;
+- steps 5 and 6 completed without help by at least ⌈0.8N⌉;
+- outcome read as causal by at most 1;
+- usefulness median at least 4 of 5 per finding type;
+- System Usability Scale mean at least 68.
+
+Every percentage is reported with its numerator and denominator. Every result is reported, including misses; a miss is a finding, not a reason to re-run.
+
+**Tests for Part A** (real PostgreSQL):
+- Planted problems and seeding:
+  - each planted problem appears in the Portfolio as defined, and the no-delay initiative has no finding;
+  - study organizations are identical and isolated from Organizations A, B, C and from each other;
+  - re-seeding replaces only study organizations;
+  - the seed contains pseudonymous names and the `.study.example` domain only.
+- Metrics script:
+  - its output matches independent SQL;
+  - it writes nothing (row counts before and after).
+- **Session executability:** on a fresh study organization:
+  - the step 5 escalation gives 201 with non-empty recipients and no duplicate refusal;
+  - the step 6 edit gives 201;
+  - the counterpart moves succeed;
+  - after step 8 the evaluator's escalation reads "Resolved … after the intervention" while seeded intervention 1 stays open.
+- **No answers in the public documents** (as above).
+- **Regression:** the 310 existing tests pass unchanged, and `npm run build` passes.
+- **Mutation checks**, each of which must make a test fail:
+  - removing a planted problem;
+  - changing a metric definition;
+  - dropping the org filter in `study_metrics`.
+
+**Limits every report states.**
+- The data is synthetic and written by the builders, the sample is small, evaluators are not real users, and the facilitator played every counterpart.
+- A successful study supports one claim only: a small group of evaluators could understand and use this prototype under controlled conditions.
+- It does not establish product-market fit, operational improvement, causation by interventions, or demand from any organization.
+
+**Not in Phase 3:**
+- AI;
+- real employee data;
+- users from a target organization (unless the user says so);
+- new product features or any change to Phase 0–2 behaviour, wording or migrations; defects found during the study are recorded and fixed only through a separately approved change;
+- new tables, endpoints or dependencies;
+- deployment;
+- evaluator identities in the app or the repository;
+- recording;
+- using the study variation as the Phase 4 held-out AI evaluation set, unless the user decides so later.
 
 ## B6. Phase 4 — AI (PROPOSED; optional, off by default)
 **Boundaries**
