@@ -1,7 +1,7 @@
 # PeopleFlow — specification (V1 baseline + V2 roadmap)
 
 > **Status of this file.** Approved by the user on 2026-12-22 as Claude Code's instructions. Part A is the built V1 and stays unchanged. Part B is the V2 roadmap: approving this file does **not** approve building any Part B feature.
-> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22). A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
+> Items in Part B are marked **PROPOSED** or **APPROVED** (Phase 1, B4, was approved on 2026-12-22; Phase 2, B5, on 2026-12-23). A PROPOSED item becomes buildable only when the user marks it **APPROVED**, and each phase still ends with passing tests and a report before the next starts. Do not expand the product scope on your own.
 > The previous V1-only specification is in git history at tag `v1-demo`.
 
 ## Product status
@@ -85,7 +85,7 @@ All tenant-scoped tables have id, org_id, created_at. `organizations` is the onl
 - handoffs: dependency_id (unique), giver_id, receiver_id, criteria, due_date, status
 - handoff_events: handoff_id, actor_id, action, reason
 - blockers: task_id, raised_by, resolver_department_id, description, resolved_at, resolution_note
-- interventions: initiative_id, handoff_id or blocker_id, hr_user_id, note. **The table exists in migration 0001 but nothing reads or writes it: no service, endpoint or UI is built.** Phase 2 adds those.
+- interventions: initiative_id, handoff_id or blocker_id, hr_user_id, note. **The table exists in migration 0001 but V1 never reads or writes it.** Phase 2 (B5, approved) reshapes it in migration 0003 and adds the service, endpoint and UI.
 - reflections: participation_id (unique), learned, wants_to_develop
 - reviews: participation_id (unique), reviewer_id, comment
 - skills, skill_evidence: participation_id, skill_id, task_id, source (self_reported, manager_confirmed), confirmed_by
@@ -155,7 +155,7 @@ Prefix /api/v1, JSON. Errors: 400, 401, 403, 404, 409, 422.
     GET   /health                            # no prefix, no auth
     GET   /directory                         # added with approval (V1 final milestone)
 
-Not built in V1: `POST /initiatives/{id}/interventions` (see Part B, Phase 2).
+Not built in V1: `POST /initiatives/{id}/interventions` (Part B, Phase 2, approved in B5).
 
 ## Health and metrics
 "Overdue" means past due_date and not completed or accepted.
@@ -205,7 +205,7 @@ Move from tracking work to helping managers improve how work gets done, in this 
 |---|---|---|
 | 0. Credible prototype — **done** | Version control: repository and tag `v1-demo` on GitHub. Demo-password feature removed from the frontend. **Scenario seed** (below) with tests. User decisions (2026-12-22): HTTPS, domain, database backups and a staging copy are **not needed** while PeopleFlow is a concept on sample data with no live deployment; revisit before any redeploy for other people or any real data. AI provider, processing-region and data-handling due diligence is acknowledged as the user's paperwork, outside the code; no real data is sent, and it blocks nothing before Phase 4. No SSO, HR import or billing. | No |
 | 1. Templates and portfolio findings — **APPROVED 2026-12-22** | Versioned initiative templates; deterministic cross-initiative findings (B4) | No |
-| 2. Intervention loop | Action contracts, interventions by HR and managers, outcome check, notifier interface | No |
+| 2. Intervention loop — **APPROVED 2026-12-23** | Action contracts (note, escalate, edit handoff), interventions by HR, owners and managers, computed outcomes, log-only notifier (B5) | No |
 | 3. Validation study | Controlled concept-validation and usability study: synthetic data, consenting evaluators, scripted scenarios, metrics in B8. Not a trial and not users from a target organization unless the user says so. | No |
 | 4. AI explanation, then recommendations | Optional, evidence-checked, human-approved | Yes |
 | 5. Development insights | Rule-based, kept apart from staffing and performance decisions | No |
@@ -369,21 +369,159 @@ A department appearing in several initiatives is **not** evidence of overload: n
 
 **Not in Phase 1:** template authoring, comparisons across template versions, automatic link creation, links between initiatives, availability or overload conclusions, rankings, stored findings, notifications, AI.
 
-## B5. Phase 2 — action contracts and interventions (PROPOSED)
-Every allowed action is a named contract that defines:
-1. Who may request it and who may approve it.
-2. Preconditions and permission checks, re-checked at execution time.
-3. The single business service that executes it (existing service where one exists).
-4. Idempotency behaviour (Idempotency-Key as for every write).
-5. The evidence that confirms the outcome.
-6. What happens if the state changed before approval (409; nothing executed).
+## B5. Phase 2 — action contracts and interventions (APPROVED 2026-12-23)
+Approved by the user on 2026-12-23 after two team reviews: decisions P2-D1–P2-D14 below, including the review corrections and clarifications. The full proposal is in git history (`PHASE2_PROPOSAL.md`). The table change, endpoint and fields named here are approved. Anything not named here still needs approval.
+Build order: **slice 2a** (migration 0003, `note`, `escalate`, the log notifier, outcomes, the endpoint and fields, the seed, screens), then **slice 2b** (`edit_handoff`). Run the full suite after each slice and give one report at the end of the phase. Phase 2 has no AI, no real notifications, no approval workflow, no real data and no actions beyond the three below.
 
-Candidate actions (each still needs its own approval): reassign a not-started task (exists today); edit criteria or due date of an unaccepted handoff (new); escalate an open blocker to its resolver department's manager (record plus notification); record a decision note.
+The loop: **finding (Phase 1) → intervention by an authorised person (recorded) → outcome (computed from actual record transitions, never assumed)**.
 
-- **"Manager of a department."** V1's rule (`services/blockers.py`): any user with role `manager` and `department_id` equal to the department. V1 does not designate one manager per department, and `users.manager_id` is an employee's own manager, not the department's. Escalation therefore goes to the managers of the resolver department, or to a manager that HR designates if the user approves a way to record that (PROPOSED, not decided).
-- The interventions table currently records an HR user only. Allowing managers needs a change (for example `actor_id` plus actor role); this is a PROPOSED migration.
-- **Notifier interface.** Email first, behind an interface. The first implementation only writes to the log: best-effort, no retries, no delivery guarantee, and a failure never fails the business action. No provider is chosen and nothing is sent until the user approves a provider and delivery semantics. No queue or outbox.
-- **Outcome check.** After an action, compute from records whether the original finding still holds. Say "resolved after intervention", never "resolved by intervention" (no control group).
+**Action contracts.** Each action is a named contract. The person allowed to act also approves it (P2-D1): there is no request-then-approve step in Phase 2. The proposed → approved state machine belongs to AI recommendations (B6).
+
+| | `note` | `escalate` | `edit_handoff` |
+|---|---|---|---|
+| Valid target | Open blocker or unaccepted handoff | Open blocker only | Handoff in `draft` or `returned` only |
+| Who may act | See the permission matrix | See the permission matrix | Initiative owner |
+| Preconditions, rechecked inside the transaction under lock | Initiative active; target open; actor in scope | As for `note`; no earlier escalation of this blocker by this actor | Initiative active; handoff `draft` or `returned`; valid fields |
+| Service | `services/interventions.py` | `services/interventions.py`, then the notifier after commit | `services/interventions.py`, conditional update on `handoffs` |
+| Idempotency | Existing `idempotency.execute` | Same; a replay sends nothing | Same |
+| Outcome evidence | Target's transition timestamps | Blocker's `resolved_at` | Handoff's accept event |
+| State changed meanwhile | 409, nothing recorded | 409, nothing recorded or sent | 409, nothing recorded |
+
+- Reassigning a task is not an intervention: the owner reassigns through V1's `PATCH /tasks/{id}` as today.
+- Only `services/interventions.py` inserts intervention rows, the seed included.
+
+**Permission matrix** (server-side, for the specific record; no V1 permission is widened). If the actor qualifies under more than one column, the first matching column from the left decides `actor_role`.
+
+| Action | HR | Initiative owner | Manager | Employee |
+|---|---|---|---|---|
+| `note` | Any active initiative in the organization | Their own initiatives | Items that involve their department (Phase 1's `_involving` scope) | 403 |
+| `escalate` | Any open blocker | Blockers in their own initiatives | A blocker on their own department's task whose resolver is another department | 403 |
+| `edit_handoff` | 403 | Handoffs in their own initiatives | 403 | 403 |
+
+**Rules**
+- **Escalation recipients (P2-D4).** Every manager of the resolver department under V1's rule (role `manager`, `department_id` equal to the department), excluding the actor.
+  - The response carries `recipient_user_ids`.
+  - If there is no manager, or the actor is the only one: the escalation is still recorded, the response returns `recipient_user_ids: []` and `recipients: "none"`, and the notifier is not called.
+  - The screen says **"Escalation recorded"**, never "Manager notified".
+  - Nobody is designated as a department's manager (B10 item 2 stays open).
+- **Notifier (P2-D5).** It has one method, `send(recipient_user_ids, kind, record_ids)`.
+  - The only implementation writes one structured log line with user and record ids only: no emails, names or note text.
+  - It runs **after commit**, so a rolled-back action notifies nobody. An idempotent replay returns the saved response and sends nothing.
+  - Best effort, no retries. **If the notifier fails after commit, the API still returns 201 with the recorded intervention.** The failure is logged separately and the intervention record is not changed.
+  - No response field or screen implies delivery.
+  - No provider, queue or outbox.
+- **Append-only (P2-D6).** A trigger rejects UPDATE and DELETE on `interventions`; TRUNCATE still works. A correction is a new note.
+- **Escalation concurrency (P2-D7).** At most one escalation per blocker per actor (a second gives 409). Inside the transaction, in V1's lock order:
+  1. lock the blocked task row `FOR UPDATE`;
+  2. lock the blocker row `FOR UPDATE` and recheck that `resolved_at` is null (409 otherwise);
+  3. check for an earlier escalation by this actor (409);
+  4. insert.
+
+  V1's blocker resolution locks the same task row first, so the two serialise and V1 is unchanged. `note` on a blocker takes the same locks.
+- **Handoff edits (P2-D8).**
+  - Order: lock the giver task row; `SELECT` the handoff `FOR UPDATE`, reading **both** previous criteria and previous due date; then `UPDATE handoffs SET criteria, due_date WHERE id AND org_id AND status IN ('draft','returned') RETURNING`. No row gives 409.
+  - Never while `submitted` or once `accepted`.
+  - At least one field must change; criteria must not be empty; the due date must not be in the past. Otherwise 422.
+  - Both previous values are stored even if only one field changes.
+  - `handoff_events` and its constraint are unchanged. `note` on a handoff takes the same locks.
+- **Several interventions on one handoff.** Each intervention keeps its own `created_at` and, for edits, its own previous-value snapshot. There is no shared lifecycle per intervention.
+  - The edited due date changes the handoff's current overdue status from then on.
+  - It never rewrites an earlier intervention's snapshot.
+- **Outcomes (P2-D9).** Computed on every request and never stored. All timestamps are PostgreSQL `timestamptz` (`now()`), and differences are computed in UTC.
+  - Blocker: `resolved_at − intervention.created_at` → "Resolved N days after the intervention". Otherwise "Still open, N days after the intervention".
+  - Handoff: the **first** `accept` event created after `intervention.created_at` (there is at most one, because accepted is final) → "Accepted N days after the intervention". Otherwise "Still unaccepted", plus "overdue" when it is past its current due date by the server's local date, as in V1.
+  - Each intervention on the same handoff measures from its own `created_at` to that same acceptance event.
+  - "N days" is whole elapsed days, rounded down; under one day it shows "less than a day".
+  - Always "after", never "by" (no control group). Outcomes are never added up into a success rate.
+- **Visibility (P2-D10).**
+
+  | Viewer | Sees |
+  |---|---|
+  | HR, the initiative owner, the author | Everything: action, target, date, author name, note, previous values, outcome |
+  | Other readers of the initiative (participants) | Action, target, date and outcome only; never the note, author name or previous values |
+  | A manager in the Portfolio | Their own interventions in full. Others on items that involve their department: action, date, the author's role label and outcome, with no note and no name. Other departments' task titles stay hidden, as in Phase 1. |
+  | Employees | 403 on the Portfolio, as in Phase 1 |
+
+  Role labels ("HR", "Owner", "Integration manager") come from the stored snapshot, never from the user's current role or department. With no stored department the label is "Manager".
+- **No effect on findings (P2-D14).** Phase 1 finding definitions, V1 health and every metric stay as they are. Interventions appear only in the new `interventions` fields. A finding disappears only when its underlying record changes.
+
+**Migration `0003`** (`down_revision = '0002'`; checked against the repository: `0001` → `0002` (Phase 1), single head `0002`). It reshapes the empty, unused `interventions` table and edits no earlier migration:
+- rename `hr_user_id` to `actor_id`;
+- add `actor_role` (`hr`, `owner`, `manager`) and nullable `actor_department_id` (composite FK to `departments`), both a snapshot at the time of the action;
+- add `action` (`note`, `escalate`, `edit_handoff`);
+- add `previous_criteria` and `previous_due_date`;
+- check constraints:
+  - the existing exactly-one-target check stays;
+  - `escalate` requires `blocker_id`;
+  - `edit_handoff` requires `handoff_id`;
+  - both previous values are non-null for `edit_handoff` and null otherwise;
+  - the note is non-empty for `note` and `escalate`, and optional for `edit_handoff`;
+- indexes `(org_id, blocker_id)` and `(org_id, handoff_id)`;
+- the append-only trigger.
+
+Target state ("open", "draft or returned") is checked by the service under lock, not by constraints.
+
+**API (P2-D12)**
+- `POST /initiatives/{id}/interventions`, with an Idempotency-Key.
+  - Body: `action`, `handoff_id` or `blocker_id`, `note`; for `edit_handoff`, optional `criteria` and `due_date`.
+  - 201 with the intervention, and for `escalate` also `recipient_user_ids` and `recipients`.
+  - 404, identical in status and body, for a target that is missing, in another organization or in another initiative.
+  - 409 for a completed initiative, a resolved blocker, an accepted handoff, a submitted handoff (edit) or a repeat escalation.
+  - 422 for invalid input or an invalid action–target combination.
+- `GET /initiatives/{id}` gains `interventions` (a new field only), filtered by the visibility rules.
+- `GET /portfolio` gains `interventions` on active initiatives: HR sees all; a manager sees their own and those on items involving their department.
+
+**Seed (P2-D13).** Organization C gains one HR note on Client Alpha's twice-returned handoff, and one escalation of the courier rollout blocker by the Warehouse Operations manager. Both are written through the service. Phase 1 finding tests stay unchanged.
+
+**Frontend.**
+- Portfolio: an "Intervene" button on blocker and handoff items for those allowed to act, and an Interventions section with outcomes.
+- Initiative page: an Interventions section after Blockers, and "Edit criteria or due date" for the owner on draft and returned handoffs (slice 2b).
+- Factual wording only; "Sample data" on every screen.
+
+**Tests** (real PostgreSQL).
+- Permissions and errors:
+  - one allowed and one refused case per action and per row of the permission matrix;
+  - the identical 404;
+  - every 409 and 422 above.
+- Idempotency: a replay creates no second row and sends no second notification; the same key with a new body gives 422.
+- Concurrency:
+  - two simultaneous escalations, one of which gets 409;
+  - an escalation racing resolution: never an escalation recorded on a resolved blocker;
+  - an edit racing the giver's submit: exactly one succeeds.
+- Notifier:
+  - recipients exclude the actor;
+  - both empty-recipient cases;
+  - a failing notifier still returns 201 and leaves the record unchanged;
+  - a rolled-back action logs nothing.
+- Constraints and records:
+  - direct inserts of invalid action–target combinations, or of edits missing a previous value, are rejected;
+  - both previous values are stored for a single-field edit;
+  - the role and department snapshot is unchanged after the user's row changes;
+  - the append-only trigger rejects UPDATE and DELETE.
+- Outcomes:
+  - every wording;
+  - several interventions on one handoff measured against the same first acceptance;
+  - an edited due date changes current overdue status but not earlier snapshots.
+- Visibility: the serialised JSON for participants and managers carries no hidden note, name, previous value or other-side title.
+- No effect on findings: health, dashboard and Portfolio findings are identical before and after interventions.
+- Regression: the 254 existing tests pass, and `npm run build` passes.
+- Mutation checks: each of these must make a test fail:
+  - removing the manager scope check;
+  - removing the handoff edit's status condition;
+  - removing the escalation lock or recheck;
+  - removing the action–target constraint.
+
+**Not in Phase 2:**
+- an approval workflow;
+- real email, Teams or Slack;
+- designating a department's manager;
+- reassignment as an intervention;
+- automatic or suggested actions;
+- AI;
+- stored outcomes or success rates;
+- causal claims;
+- real employee data;
+- an "Escalated to you" section on My work (deferred until a real notification mechanism is considered).
 
 ## B6. Phase 4 — AI (PROPOSED; optional, off by default)
 **Boundaries**
@@ -432,7 +570,7 @@ Links between initiatives, agents, SSO, HR-system import, billing and client onb
 
 ## B10. Open decisions
 1. Email provider and delivery semantics, later Teams or Slack.
-2. Who may approve each action (HR only, or managers for their own scope), and how a department's responsible manager is designated.
+2. How a department's responsible manager is designated. *Decided 2026-12-23 for Phase 2:* no approval step (the authorised actor acts), and escalation goes to every manager of the resolver department (B5).
 3. AI provider, region, data handling and retention (only if real data is ever approved).
 4. *Decided 2026-12-22:* the Phase 1 template tables are approved (B4).
 5. Minimum evaluation-set size and reviewers for Phase 4.
