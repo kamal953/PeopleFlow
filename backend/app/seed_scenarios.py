@@ -40,6 +40,7 @@ are set directly to plant the problems.
 """
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
@@ -319,10 +320,10 @@ SCENARIOS = [
 ]
 
 
-def _check_specs() -> None:
+def _check_specs(scenarios: list[InitiativeSpec]) -> None:
     """Fail fast on a mistyped spec: every step has a state, every link is a template link."""
     by_key = {t.key: t for t in TEMPLATES}
-    for spec in SCENARIOS:
+    for spec in scenarios:
         template = by_key[spec.template]
         positions = set(range(1, len(template.steps) + 1))
         assert set(spec.tasks) == positions, f"{spec.key}: tasks must cover steps {sorted(positions)}"
@@ -332,15 +333,53 @@ def _check_specs() -> None:
         assert len(steps_with_blocker) == len(set(steps_with_blocker)), f"{spec.key}: one blocker per step"
 
 
-def seed_scenarios(session: Session) -> dict[str, int]:
-    """Insert Organization C, its templates and its scenarios. Does not reset and does not commit."""
-    _check_specs()
-    password = os.environ.get("SEED_PASSWORD")
-    if not password:
-        raise RuntimeError("SEED_PASSWORD is not set")
-    password_hash = hash_password(password)
+# ---------------------------------------------------------------- building an organization
+
+@dataclass(frozen=True)
+class OrgSpec:
+    """One scenario organization. Record keys end in `_{suffix}` (Organization C: "c")."""
+
+    name: str
+    domain: str
+    suffix: str
+    hr_name: str
+    departments: list[tuple[str, str, str, str, str]]  # (department, slug, manager, employee, role title)
+    skills: list[str]
+    scenarios: list[InitiativeSpec]
+    hours_per_week: dict[str, int]  # by department; everyone else 3
+
+
+@dataclass
+class BuildContext:
+    """Handed to an organization's intervention callback, after every record exists
+    and before any blocker is marked resolved (a note needs an open blocker)."""
+
+    session: Session
+    org_id: int
+    suffix: str
+    ids: dict[str, int]
+    dept: dict[str, Department]
+    now: datetime
+
+    def actor(self, user_key: str, role: str, department: str | None) -> CurrentUser:
+        user = self.session.get(User, self.ids[user_key])
+        return CurrentUser(id=user.id, org_id=self.org_id, role=role, name=user.name,
+                           department_id=self.dept[department].id if department else None)
+
+
+def build_scenario_org(
+    session: Session,
+    spec: OrgSpec,
+    password_hash: str,
+    seed_interventions: Callable[[BuildContext], None],
+) -> dict[str, int]:
+    """Insert one scenario organization: people, templates (version 1),
+    initiatives with their planted states, then the seeded interventions through
+    services/interventions.py, then blocker resolutions. Does not commit."""
+    _check_specs(spec.scenarios)
     today = date.today()
     now = datetime.now(timezone.utc)
+    sfx = spec.suffix
     ids: dict[str, int] = {}
 
     def add(obj):
@@ -348,28 +387,28 @@ def seed_scenarios(session: Session) -> dict[str, int]:
         session.flush()
         return obj
 
-    org = add(Organization(name="Organization C"))
-    ids["org_c"] = org.id
-    hr = add(User(org_id=org.id, name="Riley Shah", email=f"hr@{ORG_C_DOMAIN}",
+    org = add(Organization(name=spec.name))
+    ids[f"org_{sfx}"] = org.id
+    hr = add(User(org_id=org.id, name=spec.hr_name, email=f"hr@{spec.domain}",
                   password_hash=password_hash, role="hr"))
-    ids["hr_c"] = hr.id
+    ids[f"hr_{sfx}"] = hr.id
 
     dept: dict[str, Department] = {}
     manager: dict[str, User] = {}
     employee: dict[str, User] = {}
-    for name, slug, manager_name, employee_name, _ in ORG_C_DEPARTMENTS:
+    for name, slug, manager_name, employee_name, _ in spec.departments:
         dept[name] = add(Department(org_id=org.id, name=name))
-        manager[name] = add(User(org_id=org.id, name=manager_name, email=f"{slug}.manager@{ORG_C_DOMAIN}",
+        manager[name] = add(User(org_id=org.id, name=manager_name, email=f"{slug}.manager@{spec.domain}",
                                  password_hash=password_hash, role="manager", department_id=dept[name].id))
-        employee[name] = add(User(org_id=org.id, name=employee_name, email=f"{slug}.employee@{ORG_C_DOMAIN}",
+        employee[name] = add(User(org_id=org.id, name=employee_name, email=f"{slug}.employee@{spec.domain}",
                                   password_hash=password_hash, role="employee",
                                   department_id=dept[name].id, manager_id=manager[name].id))
-        ids[f"dept_{slug}_c"] = dept[name].id
-        ids[f"{slug}_manager_c"] = manager[name].id
-        ids[f"{slug}_employee_c"] = employee[name].id
-    role_title = {name: title for name, _, _, _, title in ORG_C_DEPARTMENTS}
+        ids[f"dept_{slug}_{sfx}"] = dept[name].id
+        ids[f"{slug}_manager_{sfx}"] = manager[name].id
+        ids[f"{slug}_employee_{sfx}"] = employee[name].id
+    role_title = {name: title for name, _, _, _, title in spec.departments}
 
-    for skill in ORG_C_SKILLS:
+    for skill in spec.skills:
         add(Skill(org_id=org.id, name=skill))
 
     # Templates, version 1 (immutable once inserted).
@@ -379,14 +418,14 @@ def seed_scenarios(session: Session) -> dict[str, int]:
     for t in TEMPLATES:
         template = add(InitiativeTemplate(org_id=org.id, name=t.name, description=t.description))
         version = add(TemplateVersion(org_id=org.id, template_id=template.id, version=1))
-        ids[f"template_{t.key}_c"] = template.id
-        ids[f"version_{t.key}_c"] = version.id
+        ids[f"template_{t.key}_{sfx}"] = template.id
+        ids[f"version_{t.key}_{sfx}"] = version.id
         version_of[t.key] = version
         for position, s in enumerate(t.steps, start=1):
             step = add(TemplateTask(org_id=org.id, version_id=version.id, position=position,
                                     department_role=s.role, title=s.title, due_offset_days=s.offset))
             step_of[(t.key, position)] = step
-            ids[f"template_task_{t.key}_{position}_c"] = step.id
+            ids[f"template_task_{t.key}_{position}_{sfx}"] = step.id
         for a, b, criteria in t.links:
             add(TemplateDependency(org_id=org.id, version_id=version.id,
                                    predecessor_template_task_id=step_of[(t.key, a)].id,
@@ -394,75 +433,108 @@ def seed_scenarios(session: Session) -> dict[str, int]:
             criteria_of[(t.key, a, b)] = criteria
     steps_of = {t.key: t.steps for t in TEMPLATES}
 
-    for spec in SCENARIOS:
+    resolutions: list[tuple[Blocker, datetime, str | None]] = []
+    for scenario in spec.scenarios:
         initiative = add(Initiative(
-            org_id=org.id, title=spec.title, objective=spec.objective,
-            success_measure=spec.success_measure, owner_id=manager[spec.owner_dept].id,
-            sponsor_id=hr.id, status="active", due_date=today + timedelta(days=spec.due),
-            template_version_id=version_of[spec.template].id))
-        ids[f"initiative_{spec.key}_c"] = initiative.id
+            org_id=org.id, title=scenario.title, objective=scenario.objective,
+            success_measure=scenario.success_measure, owner_id=manager[scenario.owner_dept].id,
+            sponsor_id=hr.id, status="active", due_date=today + timedelta(days=scenario.due),
+            template_version_id=version_of[scenario.template].id))
+        ids[f"initiative_{scenario.key}_{sfx}"] = initiative.id
 
         # The department map is the identity: each role maps to the department of that name.
-        roles = list(dict.fromkeys(s.role for s in steps_of[spec.template]))
+        roles = list(dict.fromkeys(s.role for s in steps_of[scenario.template]))
         for role in roles:
             add(InitiativeDepartment(org_id=org.id, initiative_id=initiative.id, department_id=dept[role].id))
             add(Participation(org_id=org.id, initiative_id=initiative.id, user_id=employee[role].id,
-                              role_title=role_title[role], hours_per_week=HOURS_PER_WEEK.get(role, 3),
+                              role_title=role_title[role], hours_per_week=spec.hours_per_week.get(role, 3),
                               status="accepted"))
 
         tasks: dict[int, Task] = {}
-        for position, s in enumerate(steps_of[spec.template], start=1):
-            state = spec.tasks[position]
+        for position, s in enumerate(steps_of[scenario.template], start=1):
+            state = scenario.tasks[position]
             tasks[position] = add(Task(
                 org_id=org.id, initiative_id=initiative.id, department_id=dept[s.role].id,
                 assignee_id=employee[s.role].id, title=s.title, status=state.status,
                 due_date=today + timedelta(days=state.due),
                 completed_at=now - timedelta(days=state.done_ago) if state.done_ago is not None else None,
-                template_task_id=step_of[(spec.template, position)].id))
-            ids[f"task_{spec.key}_{position}_c"] = tasks[position].id
+                template_task_id=step_of[(scenario.template, position)].id))
+            ids[f"task_{scenario.key}_{position}_{sfx}"] = tasks[position].id
 
-        for (a, b), link in spec.links.items():
+        for (a, b), link in scenario.links.items():
             giver_task, receiver_task = tasks[a], tasks[b]
             dependency = add(Dependency(org_id=org.id, predecessor_task_id=giver_task.id,
                                         successor_task_id=receiver_task.id))
             handoff = add(Handoff(
                 org_id=org.id, dependency_id=dependency.id, giver_id=giver_task.assignee_id,
-                receiver_id=receiver_task.assignee_id, criteria=criteria_of[(spec.template, a, b)],
+                receiver_id=receiver_task.assignee_id, criteria=criteria_of[(scenario.template, a, b)],
                 due_date=today + timedelta(days=link.due), status=link.status))
-            ids[f"handoff_{spec.key}_{a}_{b}_c"] = handoff.id
+            ids[f"handoff_{scenario.key}_{a}_{b}_{sfx}"] = handoff.id
             for action, days_ago, reason in link.events:
-                actor = handoff.giver_id if action == "submit" else handoff.receiver_id
-                add(HandoffEvent(org_id=org.id, handoff_id=handoff.id, actor_id=actor, action=action,
+                actor_id = handoff.giver_id if action == "submit" else handoff.receiver_id
+                add(HandoffEvent(org_id=org.id, handoff_id=handoff.id, actor_id=actor_id, action=action,
                                  reason=reason, created_at=now - timedelta(days=days_ago)))
 
-        for b in spec.blockers:
+        for b in scenario.blockers:
             task = tasks[b.step]
             created = now - timedelta(days=b.created_ago_days)
-            resolved = created + timedelta(hours=b.resolved_after_hours) if b.resolved_after_hours else None
             blocker = add(Blocker(
                 org_id=org.id, task_id=task.id, raised_by=task.assignee_id,
                 resolver_department_id=dept[b.resolver].id, description=b.description,
-                resolved_at=resolved, resolution_note=b.resolution_note, created_at=created))
-            ids[f"blocker_{spec.key}_{b.step}_c"] = blocker.id
+                created_at=created))
+            ids[f"blocker_{scenario.key}_{b.step}_{sfx}"] = blocker.id
+            if b.resolved_after_hours:
+                resolutions.append((blocker, created + timedelta(hours=b.resolved_after_hours), b.resolution_note))
 
-    # Phase 2: two interventions, through the only service that writes them.
-    def actor(user_key: str, role: str, department: str | None) -> CurrentUser:
-        user = session.get(User, ids[user_key])
-        return CurrentUser(id=user.id, org_id=org.id, role=role, name=user.name,
-                           department_id=dept[department].id if department else None)
+    # Interventions first, through the only service that writes them, while every
+    # blocker is still open; then the planted resolutions.
+    seed_interventions(BuildContext(session=session, org_id=org.id, suffix=sfx, ids=ids, dept=dept, now=now))
+    for blocker, resolved_at, note in resolutions:
+        blocker.resolved_at = resolved_at
+        blocker.resolution_note = note
+    session.flush()
+    return ids
 
+
+# ---------------------------------------------------------------- Organization C
+
+ORG_C = OrgSpec(
+    name="Organization C",
+    domain=ORG_C_DOMAIN,
+    suffix="c",
+    hr_name="Riley Shah",
+    departments=ORG_C_DEPARTMENTS,
+    skills=ORG_C_SKILLS,
+    scenarios=SCENARIOS,
+    hours_per_week=HOURS_PER_WEEK,
+)
+
+
+def _org_c_interventions(ctx: BuildContext) -> None:
+    """Phase 2 (P2-D13): an HR note and a manager's escalation."""
+    ids, now = ctx.ids, ctx.now
     ids["intervention_s1_note_c"] = interventions.record(
-        session, actor("hr_c", "hr", None), ids["initiative_s1_c"],
+        ctx.session, ctx.actor("hr_c", "hr", None), ids["initiative_s1_c"],
         InterventionCreate(action="note", handoff_id=ids["handoff_s1_2_3_c"],
                            note="Asked Implementation and Integration to agree a configuration "
                                 "checklist before the next submission."),
         created_at=now - timedelta(days=1),
     ).intervention_id
     ids["intervention_s3_escalation_c"] = interventions.record(
-        session, actor("warehouseops_manager_c", "manager", WHO), ids["initiative_s3_c"],
+        ctx.session, ctx.actor("warehouseops_manager_c", "manager", WHO), ids["initiative_s3_c"],
         InterventionCreate(action="escalate", blocker_id=ids["blocker_s3_3_c"],
                            note="The live-order test has been waiting on this blocker for several days."),
         created_at=now - timedelta(days=2),
     ).intervention_id
 
-    return ids
+
+def seed_password_hash() -> str:
+    password = os.environ.get("SEED_PASSWORD")
+    if not password:
+        raise RuntimeError("SEED_PASSWORD is not set")
+    return hash_password(password)
+
+
+def seed_scenarios(session: Session) -> dict[str, int]:
+    """Insert Organization C, its templates and its scenarios. Does not reset and does not commit."""
+    return build_scenario_org(session, ORG_C, seed_password_hash(), _org_c_interventions)

@@ -130,3 +130,29 @@ def post_event(client, auth_headers, ids):
         )
 
     return call
+
+
+@pytest.fixture
+def study(ids):
+    """Two study organizations, "Study S01" and "Study S02" (claude.md B5a),
+    added after the normal per-test seed. Returns their named ids."""
+    from app.study_seed import seed_study
+
+    with SessionLocal() as session:
+        result = seed_study(session, 2)
+        session.commit()
+    return result
+
+
+@pytest.fixture
+def call_s(client, study):
+    """call_s(user_key, method, path, json=None, org='s01') for study users,
+    with keys such as 'hr' or 'implementation_manager'."""
+
+    def make(user_key, method, path, json=None, org="s01"):
+        headers = {"Authorization": f"Bearer {create_token(study[f'{user_key}_{org}'], study[f'org_{org}'])}"}
+        if method.upper() != "GET":
+            headers["Idempotency-Key"] = uuid.uuid4().hex
+        return client.request(method, f"/api/v1{path}", json=json, headers=headers)
+
+    return make
