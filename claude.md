@@ -534,7 +534,7 @@ Target state ("open", "draft or returned") is checked by the service under lock,
 - an "Escalated to you" section on My work (deferred until a real notification mechanism is considered).
 
 ## B5a. Phase 3 — concept-validation and usability study (APPROVED 2026-12-23; Part A complete 2026-12-23)
-Approved by the user on 2026-12-23 after one review: decisions P3-D1–P3-D7 accepted and two clarifications incorporated. The full proposal is in git history (`PHASE3_PROPOSAL.md`). Numbered B5a so that existing references to B6–B10 stay valid. The commands, files and tests named here are approved; anything not named still needs approval. Baseline: Phase 2 closed at `02682e5`, 310 backend tests.
+Approved by the user on 2026-12-23 after one review: decisions P3-D1–P3-D7 accepted and two clarifications incorporated. The full proposal is in git history (`PHASE3_PROPOSAL.md`). Numbered B5a so that existing references to B6–B10 stay valid. The commands, files and tests named here are approved; anything not named still needs approval. Baseline: Phase 2 closed at `2cec998`, 310 backend tests.
 
 **Part A closure (2026-12-23).** The user accepted Part A after the end-of-Part-A report: slices 3a, 3b and 3c built, the full backend suite passing with the 310 earlier tests unchanged, every mutation check caught, and the pilot dry run passing. Decisions made at closure, reflected below:
 - **The interventions usefulness rating is descriptive only.** The usefulness threshold applies to the four finding types. The interventions rating is reported as its median, distribution and comments, with no pass or fail. No threshold is added after responses are seen.

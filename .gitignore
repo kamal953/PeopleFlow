@@ -6,3 +6,6 @@ __pycache__/
 node_modules/
 frontend/dist/
 .vscode/
+
+# Local handover notes, not published
+PROJECT_STATUS.md
