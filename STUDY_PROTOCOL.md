@@ -126,7 +126,7 @@ In a scripted study these figures describe the scenario and the scripted moves. 
 
 Before the first counted session, Claude Code ran the whole facilitator script in a headless browser on a fresh study organization, playing every role, to show that each step can be completed and each counterpart move works. Its data is not study data and was deleted afterwards. The study lead may also run a pilot with a person who is then not counted.
 
-Pilot of 2026-12-23: every step was completed and every counterpart move worked. It found two defects. The metrics script failed on Windows when its output was redirected to a file; this was fixed before any session, and a test now covers it. The manager's Portfolio shows "a" instead of "an" before a department name that starts with a vowel; this is application wording, so it is recorded for a separately approved fix and left unchanged during the study.
+Pilot of 2026-12-23: every step was completed and every counterpart move worked. It found two defects. The metrics script failed on Windows when its output was redirected to a file; this was fixed before any session, and a test now covers it. The manager's Portfolio shows "a" instead of "an" before a department name that starts with a vowel; this is application wording, and with the study lead's approval it was corrected on 2026-12-24, before any session.
 
 ## 13. Not part of this study
 

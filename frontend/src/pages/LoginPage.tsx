@@ -73,6 +73,9 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => 
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900">PeopleFlow</h1>
           <p className="mt-1 text-sm text-slate-600">Cross-department initiatives and employee development</p>
           <div className="mt-3"><SampleDataBadge /></div>
+          <p className="mt-2 text-xs text-slate-500">
+            A demo on sample data: every organization, person and record in it is made up.
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className={`${ui.card} space-y-4 p-6`}>
@@ -107,7 +110,7 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (user: User) => 
       <section aria-labelledby="demo-accounts" className={`${ui.card} p-4 sm:p-5`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="demo-accounts" className="text-base font-semibold text-slate-900">Demo accounts</h2>
-          <p className="text-xs text-slate-500">All accounts share one password, given by the presenter.</p>
+          <p className="text-xs text-slate-500">All accounts share one password, shared with you separately.</p>
         </div>
         <p className="mt-1 text-xs text-slate-500">
           Every person in the demo, as Name (Department) and designation. Pick one to fill in the email.

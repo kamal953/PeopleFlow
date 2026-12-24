@@ -3,7 +3,7 @@
 // DEMO_ACCOUNTS mirrors the seed data (backend/app/seed.py and
 // backend/app/seed_scenarios.py) so the login page can list every demo person;
 // keep them in step. The demo password is never compiled into the frontend or
-// shown on the page: the presenter shares it out of band.
+// shown on the page: it is shared with each visitor separately.
 
 export type DemoAccount = {
   name: string;
@@ -62,7 +62,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
   scenario("Tomas Silva", "Warehouse Operations", "Manager", "warehouseops.manager@org-c.example",
     "Owns the dispatch SLA initiative, which is on track"),
   scenario("Meera Joshi", "Warehouse Operations", "Employee", "warehouseops.employee@org-c.example",
-    "The courier pilot task is blocked, waiting on Integration"),
+    "The courier rollout's live-order test is blocked, waiting on Integration"),
   scenario("Hana Sato", "Training", "Manager", "training.manager@org-c.example",
     "Rohan's manager; the Portfolio shows only items that involve Training"),
   scenario("Rohan Das", "Training", "Employee", "training.employee@org-c.example",

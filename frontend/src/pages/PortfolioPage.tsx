@@ -33,6 +33,12 @@ function plural(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
+/** "a Training task", "an Integration task": the article follows the first letter. */
+function withArticle(word: string | undefined): string {
+  const w = word ?? "";
+  return `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+}
+
 function blockerAge(days: number): string {
   return days === 0 ? "Blocker opened today" : `Blocker open ${plural(days, "day")}`;
 }
@@ -263,7 +269,7 @@ function ManagerInterventions({ rows, link }: { rows: ManagerIntervention[]; lin
               <TargetText>
                 {i.target.kind === "blocker" ? (
                   <>
-                    Blocker on {i.target.your_task ? i.target.your_task.title : `a ${i.target.task_department?.name} task`} ·
+                    Blocker on {i.target.your_task ? i.target.your_task.title : `${withArticle(i.target.task_department?.name)} task`} ·
                     resolver {i.target.resolver_department?.name}
                   </>
                 ) : (
