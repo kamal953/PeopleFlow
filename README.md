@@ -57,8 +57,10 @@ is safe to re-run; no git, Node.js or GitHub is needed on the server.
    $env:VITE_API_URL = '/'
    npm run build
    ```
-   The demo password is never compiled into the frontend or shown on the login page. Share the
-   server's `SEED_PASSWORD` with presenters directly.
+   Build from PowerShell as shown. Git Bash rewrites `VITE_API_URL=/` to `C:/Program Files/Git/`, which
+   breaks sign-in on the deployed site; check that `frontend/dist/assets/*.js` does not contain
+   `Program Files`. The demo password is never compiled into the frontend or shown on the login page.
+   Share the server's `SEED_PASSWORD` with visitors directly.
 3. Package the project without secrets and copy it over (Windows 10+ ships `tar`, `ssh` and `scp`):
    ```powershell
    tar -czf peopleflow.tgz --exclude=./.env --exclude=./backend/.venv --exclude=./frontend/node_modules --exclude=__pycache__ --exclude=.pytest_cache --exclude=./.vscode .
